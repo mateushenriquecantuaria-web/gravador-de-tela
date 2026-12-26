@@ -57,6 +57,8 @@ function iniciar() {
   janela.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   janela.webContents.on('will-navigate', e => e.preventDefault());
   janela.webContents.on('render-process-gone', () => { aovivo.pararTudo(); if (arquivo) arquivo.fluxo.end(); arquivo = null; gravando = false; janela.reload(); });
+  janela.on('minimize', () => janela.webContents.send('previa', false));
+  for (const e of ['restore', 'show']) janela.on(e, () => janela.webContents.send('previa', true));
   janela.on('close', e => {
     if (gravando && !podeFechar) { e.preventDefault(); janela.webContents.send('acao', 'salvar-e-fechar'); }
   });

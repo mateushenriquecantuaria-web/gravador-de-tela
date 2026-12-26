@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('pc', {
   estado: chamar('estado'), fechar: chamar('fechar'),
   plataformas: chamar('plataformas'), salvarPlataforma: chamar('salvar-plataforma'), paginaDaChave: chamar('pagina-da-chave'),
   vivoComecar: chamar('vivo-comecar'), vivoDados: chamar('vivo-dados'), vivoParar: chamar('vivo-parar'),
+  aoMudarPrevia: f => ipcRenderer.on('previa', (_, v) => f(v)),
   aoVivo: f => ipcRenderer.on('vivo', (_, m) => f(m)),
   aoAgir: f => ipcRenderer.on('acao', (_, a) => f(a))
 });

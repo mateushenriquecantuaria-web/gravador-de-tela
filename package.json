@@ -1,6 +1,6 @@
 {
   "name": "gravador-de-tela",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "private": true,
   "description": "Gravador de tela, microfone e câmera para Windows, com fundo por IA e transmissão ao vivo",
   "scripts": {

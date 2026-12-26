@@ -13,7 +13,7 @@ const explicar = e => ({
 }[e.name] || (/ENOSPC/.test(e.message) ? 'O disco está cheio.' : 'Erro: ' + e.message));
 
 /* ---------- ajustes que ficam salvos ---------- */
-const SALVOS = ['usaTela', 'usaMic', 'altura', 'fps', 'usaSom', 'minimizar', 'ruido', 'canto', 'tamanho', 'redonda', 'espelhar', 'recorte', 'fundo', 'desfoque', 'corFundo', 'corPano', 'tolerancia', 'suavidade', 'volPc', 'volMic', 'formato', 'cortar', 'vivoGravar'];
+const SALVOS = ['economia', 'usaTela', 'usaMic', 'altura', 'fps', 'usaSom', 'minimizar', 'ruido', 'canto', 'tamanho', 'redonda', 'espelhar', 'recorte', 'fundo', 'desfoque', 'corFundo', 'corPano', 'tolerancia', 'suavidade', 'volPc', 'volMic', 'formato', 'cortar', 'vivoGravar'];
 const valor = el => el.type === 'checkbox' ? el.checked : el.value;
 try {
   const s = JSON.parse(localStorage.ajustes || '{}');
@@ -22,6 +22,22 @@ try {
 addEventListener('change', () => { localStorage.ajustes = JSON.stringify(Object.fromEntries(SALVOS.map(k => [k, valor($(k))]))); });
 
 /* ---------- câmera e fundo ---------- */
+// Vídeo integrado divide a memória e a força com o jogo: na primeira vez, liga o modo leve sozinho.
+function videoIntegrado() {
+  try {
+    const g = new OffscreenCanvas(1, 1).getContext('webgl'), nome = g.getParameter(g.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL);
+    g.getExtension('WEBGL_lose_context').loseContext();
+    return integrada(nome);
+  } catch { return false; }
+}
+const integrada = nome => /Radeon(\(TM\))?( (RX )?Vega \d+)?( \d{3}M?)? Graphics|Intel.*(HD|UHD|Iris)/i.test(nome);
+if (!('economia' in JSON.parse(localStorage.ajustes || '{}')) && videoIntegrado()) { $('economia').checked = true; $('fps').value = '30'; }
+// A câmera só pode ser menor quando aparece pequena, no canto da tela.
+const camPequena = () => $('economia').checked && $('usaTela').checked && $('formato').value !== 'pe';
+let camAberta = null;
+async function conferirCamera() {
+  if (camReal && camAberta !== camPequena()) await abrirCamera(localStorage.camera);
+}
 const camSaida = new MediaStreamTrackGenerator({ kind: 'video' });
 const motor = new Worker('camera.js', { type: 'module' });
 motor.postMessage({ saida: camSaida.writable, cfg: ajustes() }, [camSaida.writable]);
@@ -30,7 +46,10 @@ motor.onmessage = ({ data: d }) => {
   if (d.fps) $('fpsCam').textContent = modo === 'desligada' ? '' : d.fps + ' fps';
   if (d.erro) mudarModo('desligada').then(() => aviso('A câmera foi desligada. Erro: ' + d.erro));
 };
-$('cam').srcObject = new MediaStream([camSaida]);
+const previa = new MediaStream([camSaida]);
+$('cam').srcObject = previa;
+// Janela minimizada não desenha a prévia: sobra placa de vídeo para o jogo.
+pc.aoMudarPrevia(v => { $('cam').srcObject = v ? previa : null; });
 function ajustes() {
   return { recorte: $('recorte').value, fundo: $('fundo').value, desfoque: +$('desfoque').value, corFundo: $('corFundo').value, corPano: $('corPano').value, tolerancia: +$('tolerancia').value, suavidade: +$('suavidade').value };
 }
@@ -41,7 +60,8 @@ async function listar(tipo, select, stream) {
 }
 async function abrirCamera(id) {
   parar(camReal); camReal = null;
-  const pedir = id => navigator.mediaDevices.getUserMedia({ video: { deviceId: id ? { exact: id } : undefined, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } } });
+  const leve = camAberta = camPequena(); motor.postMessage({ leve });
+  const pedir = id => navigator.mediaDevices.getUserMedia({ video: { deviceId: id ? { exact: id } : undefined, width: { ideal: leve ? 640 : 1280 }, height: { ideal: leve ? 360 : 720 }, frameRate: { ideal: 30, max: 30 } } });
   camReal = await pedir(id).catch(e => { if (id && e.name === 'OverconstrainedError') return pedir(); throw e; });
   const f = camReal.getVideoTracks()[0];
   f.addEventListener('ended', () => { mudarModo('desligada').then(() => aviso('A câmera foi desconectada.')); });
@@ -198,7 +218,7 @@ async function gravar(aoVivo = false, peloAtalho = false) {
   }
   iniciando = true; $('gravar').disabled = $('vivo').disabled = true; let criou = false;
   try {
-    await trocando;
+    await trocando; await conferirCamera();
     const usaTela = $('usaTela').checked, comCam = modo !== 'desligada';
     if (!usaTela && !comCam) throw { name: '', message: 'ligue a tela ou a câmera para gravar.' };
     cancelarPegar(); $('opcoes').disabled = true; aviso('');
@@ -252,7 +272,7 @@ async function gravar(aoVivo = false, peloAtalho = false) {
     if (aoVivo && !mimeType.includes('mp4')) throw new Error('este PC não consegue comprimir o vídeo no formato das lives (H.264).');
     const base = { 720: 5e6, 1080: 9e6, 1440: 16e6 }[altura];
     const r = new MediaRecorder(new MediaStream(faixas), { mimeType, audioBitsPerSecond: 160000,
-      videoBitsPerSecond: aoVivo ? { 720: 3e6, 1080: 4.5e6 }[altura] * (fps === 60 ? 4 / 3 : 1) : fps === 60 ? base * 1.5 : base,
+      videoBitsPerSecond: aoVivo ? { 720: 3e6, 1080: 4.5e6 }[altura] * (fps === 60 ? 4 / 3 : 1) : (fps === 60 ? base * 1.5 : base) * ($('economia').checked ? .7 : 1),
       ...(aoVivo ? { videoKeyFrameIntervalDuration: 2000 } : {}) });
     if (aoVivo) { $('estados').replaceChildren(); await pc.vivoComecar(ids); }
     const caminho = salvar ? await pc.criarArquivo(nome) : ''; criou = salvar;
@@ -309,6 +329,10 @@ function pausar() {
   const p = gravador.state === 'paused';
   $('pausar').firstChild.textContent = p ? 'Continuar' : 'Pausar'; $('estado').textContent = p ? 'Pausado' : 'Gravando';
 }
+$('economia').onchange = () => {
+  if ($('economia').checked) $('fps').value = '30';
+  trocando = trocando.then(conferirCamera).catch(e => mudarModo('desligada').then(() => aviso(explicar(e))));
+};
 $('gravar').onclick = () => gravador ? finalizar() : gravar();
 $('pausar').onclick = pausar;
 $('vivo').onclick = () => gravar(true);

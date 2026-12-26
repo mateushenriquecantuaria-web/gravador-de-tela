@@ -2,15 +2,26 @@
 // Fica fora da janela para não travar os botões.
 import { FilesetResolver, ImageSegmenter } from './ia/vision_bundle.mjs';
 
-const L = 1280, A = 720, ML = 256, MA = 144;
+let L = 1280, A = 720, leve = false, par = 0;
+const ML = 256, MA = 144;
 const tela = new OffscreenCanvas(L, A);
 const gl = tela.getContext('webgl2', { alpha: false, antialias: false });
 const mini = new OffscreenCanvas(ML, MA), gm = mini.getContext('2d', { willReadFrequently: true });
 const fundo = new OffscreenCanvas(L, A), gf = fundo.getContext('2d', { alpha: false });
 const borrado = new OffscreenCanvas(L / 4, A / 4), gb = borrado.getContext('2d', { alpha: false });
 const pausada = new OffscreenCanvas(L, A), gp = pausada.getContext('2d', { alpha: false });
-gp.fillStyle = '#111827'; gp.fillRect(0, 0, L, A);
-gp.fillStyle = '#e5e7eb'; gp.font = '56px "Segoe UI",sans-serif'; gp.textAlign = 'center'; gp.fillText('Câmera pausada', L / 2, A / 2);
+function desenharPausada() {
+  gp.fillStyle = '#111827'; gp.fillRect(0, 0, L, A);
+  gp.fillStyle = '#e5e7eb'; gp.font = `${L / 23}px "Segoe UI",sans-serif`; gp.textAlign = 'center'; gp.fillText('Câmera pausada', L / 2, A / 2);
+}
+desenharPausada();
+// Modo leve: a câmera aparece pequena no vídeo, então é tratada com um quarto dos pontos.
+function mudarTamanho(sim) {
+  if (sim === leve) return;
+  leve = sim; L = sim ? 640 : 1280; A = sim ? 360 : 720;
+  for (const c of [tela, fundo, pausada]) { c.width = L; c.height = A; }
+  borrado.width = L / 4; borrado.height = A / 4; chaveFundo = ''; desenharPausada();
+}
 
 let saida, modo = 'desligada', cfg = {}, ia = null, carregando = null, anterior = null, vez = 0;
 let imagem = null, video = null, chaveFundo = '', ultimoTs = 0, prog, uni, texturas;
@@ -19,7 +30,7 @@ const VERTICE = `#version 300 es
 in vec2 p; out vec2 uv; void main(){ uv = vec2(p.x+1., 1.-p.y)/2.; gl_Position = vec4(p,0,1); }`;
 const PIXEL = `#version 300 es
 precision highp float; in vec2 uv; out vec4 cor;
-uniform sampler2D cam, mascara, fundo; uniform int tipo; uniform vec2 escala; uniform vec3 chave; uniform float tol, suave;
+uniform sampler2D cam, mascara, fundo; uniform int tipo; uniform vec2 escala, tam; uniform vec3 chave; uniform float tol, suave;
 vec2 croma(vec3 c){ float y = dot(c, vec3(.299,.587,.114)); return vec2((c.r-y)*.713, (c.b-y)*.564)*255.; }
 float pano(vec2 q){ return clamp((distance(croma(texture(cam,q).rgb), croma(chave)) - tol) / (2. + suave*.5), 0., 1.); }
 void main(){
@@ -29,7 +40,7 @@ void main(){
   float m;
   if (tipo == 1) m = texture(mascara, uv).r;
   else {
-    vec2 d = vec2(1.5/1280., 1.5/720.);
+    vec2 d = vec2(1.5/tam.x, 1.5/tam.y);
     m = (pano(q)*2. + pano(q+d) + pano(q-d) + pano(q+d*vec2(1,-1)) + pano(q+d*vec2(-1,1))) / 6.;
     if (chave.g > chave.r && chave.g > chave.b) c.g = min(c.g, max(c.r, c.b));       // tira o reflexo do pano
     else if (chave.b > chave.r && chave.b > chave.g) c.b = min(c.b, max(c.r, c.g));
@@ -92,7 +103,7 @@ function enviarFundo(quadro) {
   // Sem arquivo carregado, usa desfoque para nunca mostrar o quarto.
   const tipo = (cfg.fundo === 'imagem' && !imagem) || (cfg.fundo === 'video' && !video) ? 'desfoque' : cfg.fundo;
   if (tipo === 'desfoque') {
-    gb.filter = `blur(${1 + cfg.desfoque / 8}px)`;
+    gb.filter = `blur(${(1 + cfg.desfoque / 8) * L / 1280}px)`;
     cobrir(gb, quadro, quadro.displayWidth, quadro.displayHeight, L / 4 + 8, A / 4 + 8); origem = borrado;
   } else if (tipo === 'cor') {
     chave = cfg.corFundo; if (chave === chaveFundo) return;
@@ -109,7 +120,7 @@ function emitir(canvas) {
 }
 function processar(quadro) {
   // Sem efeito e já no tamanho certo: repassa a imagem sem gastar placa de vídeo.
-  if (modo === 'normal' && quadro.displayWidth === L && quadro.displayHeight === A) {
+  if (modo === 'normal' && (leve || (quadro.displayWidth === L && quadro.displayHeight === A))) {
     const f = new VideoFrame(quadro, { timestamp: Math.round(performance.now() * 1000) });
     if (saida && saida.desiredSize > 0) saida.write(f).catch(() => {}); else f.close();
     return;
@@ -118,14 +129,16 @@ function processar(quadro) {
   if (modo === 'efeito') {
     if (cfg.recorte === 'ia') {
       if (!ia) return emitir(pausada); // enquanto a IA abre, não mostra o fundo verdadeiro
-      mascaraIA(quadro); tipo = 1;
+      // No modo leve a IA roda quadro sim, quadro não, e a máscara anterior é reaproveitada.
+      if (!leve || !anterior || par++ % 2 === 0) mascaraIA(quadro);
+      tipo = 1;
     } else tipo = 2;
     enviarFundo(quadro);
   }
   const w = quadro.displayWidth, h = quadro.displayHeight, k = Math.max(L / w, A / h);
   gl.activeTexture(gl.TEXTURE0); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, quadro);
   gl.viewport(0, 0, L, A);
-  gl.uniform1i(uni('tipo'), tipo); gl.uniform2f(uni('escala'), L / (w * k), A / (h * k));
+  gl.uniform1i(uni('tipo'), tipo); gl.uniform2f(uni('tam'), L, A); gl.uniform2f(uni('escala'), L / (w * k), A / (h * k));
   const c = parseInt((cfg.corPano || '#00b140').slice(1), 16);
   gl.uniform3f(uni('chave'), (c >> 16) / 255, (c >> 8 & 255) / 255, (c & 255) / 255);
   gl.uniform1f(uni('tol'), cfg.tolerancia); gl.uniform1f(uni('suave'), cfg.suavidade);
@@ -155,6 +168,7 @@ setInterval(() => { if (modo === 'desligada') emitir(pausada); }, 200);
 onmessage = ({ data: d }) => {
   if (d.saida) saida = d.saida.getWriter();
   if (d.cfg) cfg = d.cfg;
+  if ('leve' in d) mudarTamanho(d.leve);
   if (d.modo) { modo = d.modo; if (modo === 'desligada') { vez++; emitir(pausada); } }
   if ('imagem' in d) { imagem = d.imagem; chaveFundo = ''; }
   if (d.videoFundo) lerFundo(d.videoFundo);
