@@ -108,6 +108,12 @@ function emitir(canvas) {
   if (saida && saida.desiredSize > 0) saida.write(new VideoFrame(canvas, { timestamp: Math.round(performance.now() * 1000) })).catch(() => {});
 }
 function processar(quadro) {
+  // Sem efeito e já no tamanho certo: repassa a imagem sem gastar placa de vídeo.
+  if (modo === 'normal' && quadro.displayWidth === L && quadro.displayHeight === A) {
+    const f = new VideoFrame(quadro, { timestamp: Math.round(performance.now() * 1000) });
+    if (saida && saida.desiredSize > 0) saida.write(f).catch(() => {}); else f.close();
+    return;
+  }
   let tipo = 0;
   if (modo === 'efeito') {
     if (cfg.recorte === 'ia') {

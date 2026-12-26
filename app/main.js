@@ -1,6 +1,6 @@
 // Processo principal: janela, atalhos, captura da tela e gravação no disco.
 const { app, BrowserWindow, ipcMain, session, desktopCapturer, dialog, globalShortcut, protocol, net, shell, nativeImage, powerSaveBlocker, Menu } = require('electron');
-const path = require('path'), fs = require('fs'), { pathToFileURL } = require('url');
+const path = require('path'), os = require('os'), fs = require('fs'), { pathToFileURL } = require('url');
 const aovivo = require('./aovivo.js');
 
 app.setAppUserModelId('br.gravador.tela');
@@ -120,6 +120,8 @@ ipcMain.handle('estado', (_, on, minimizar) => {
   gravando = on;
   if (bloqueio !== null) { powerSaveBlocker.stop(bloqueio); bloqueio = null; }
   if (on) bloqueio = powerSaveBlocker.start('prevent-app-suspension');
+  // Durante a gravação, o Windows atende o gravador antes dos programas comuns.
+  for (const p of app.getAppMetrics()) try { os.setPriority(p.pid, on ? os.constants.priority.PRIORITY_ABOVE_NORMAL : os.constants.priority.PRIORITY_NORMAL); } catch {}
   if (process.platform === 'win32') janela.setOverlayIcon(on ? nativeImage.createFromPath(path.join(__dirname, 'gravando.png')) : null, on ? 'Gravando ou ao vivo' : '');
   if (on && minimizar) janela.minimize();
 });
