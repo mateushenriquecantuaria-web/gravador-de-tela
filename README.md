@@ -11,9 +11,10 @@ O instalador baixa cerca de 280 MB de componentes. Se aparecer "O Windows proteg
 ## O que faz
 
 - Grava a tela inteira ou uma janela, em 720p, 1080p ou 1440p, a 30 ou 60 fps.
-- **Modo leve** para vídeo integrado (Ryzen G/GT, Intel): 30 fps, câmera menor e arquivo menor, para sobrar mais placa de vídeo para o jogo. Liga sozinho na primeira vez, se o programa reconhecer a placa.
+- **Modo leve** para vídeo integrado (Ryzen G/GT, Intel): 30 fps e câmera tratada em tamanho menor, para sobrar mais placa de vídeo para o jogo. Liga sozinho na primeira vez, se o programa reconhecer a placa.
 - Troca o fundo da câmera por desfoque, cor, imagem ou vídeo, com IA ou pano verde.
 - Transmite para YouTube, Twitch, Facebook, Instagram e outros servidores RTMP, em mais de um ao mesmo tempo.
+- Grava em qualidade Normal, Alta ou Máxima, sem limite de tamanho ou duração, e mostra quanto cabe no disco.
 - Testa o microfone (grava 5 segundos e toca de volta) e confere se o som do PC está em estéreo.
 - Salva os vídeos em `Vídeos\Gravador de Tela`.
 

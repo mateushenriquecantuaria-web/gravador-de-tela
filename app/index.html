@@ -83,7 +83,7 @@ meter{width:100%;height:10px}
 <fieldset id="opcoes">
   <div class="cartao">
     <label class="liga forte"><input type="checkbox" id="economia"> Modo leve</label>
-    <small style="margin-top:4px">Para vídeo integrado (Ryzen G/GT, Intel): 30 fps, arquivo menor e menos trabalho para a placa de vídeo.</small>
+    <small style="margin-top:4px">Para vídeo integrado (Ryzen G/GT, Intel): 30 fps e menos trabalho para a placa de vídeo. Não muda a qualidade da tela.</small>
   </div>
   <div class="cartao">
     <label class="liga forte"><input type="checkbox" id="usaTela" checked> Gravar a tela</label>
@@ -92,6 +92,8 @@ meter{width:100%;height:10px}
       <label class="campo">Resolução <select id="altura"><option value="720">720p (leve)</option><option value="1080" selected>1080p</option><option value="1440">1440p</option></select></label>
       <label class="campo">Quadros <select id="fps"><option value="30">30 fps (leve)</option><option value="60">60 fps</option></select></label>
     </div>
+    <label class="campo">Qualidade da gravação <select id="qualidade"><option value="normal">Normal (arquivo menor)</option><option value="alta">Alta</option><option value="maxima" selected>Máxima (arquivo grande)</option></select></label>
+    <small id="espaco" style="margin-top:4px"></small>
     <label class="liga"><input type="checkbox" id="usaSom" checked> Som do PC</label>
     <label class="liga"><input type="checkbox" id="minimizar" checked> Minimizar ao gravar</label>
   </div>

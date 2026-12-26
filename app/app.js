@@ -13,7 +13,7 @@ const explicar = e => ({
 }[e.name] || (/ENOSPC/.test(e.message) ? 'O disco está cheio.' : 'Erro: ' + e.message));
 
 /* ---------- ajustes que ficam salvos ---------- */
-const SALVOS = ['economia', 'usaTela', 'usaMic', 'altura', 'fps', 'usaSom', 'minimizar', 'ruido', 'canto', 'tamanho', 'redonda', 'espelhar', 'recorte', 'fundo', 'desfoque', 'corFundo', 'corPano', 'tolerancia', 'suavidade', 'volPc', 'volMic', 'formato', 'cortar', 'vivoGravar'];
+const SALVOS = ['economia', 'usaTela', 'usaMic', 'altura', 'fps', 'qualidade', 'usaSom', 'minimizar', 'ruido', 'canto', 'tamanho', 'redonda', 'espelhar', 'recorte', 'fundo', 'desfoque', 'corFundo', 'corPano', 'tolerancia', 'suavidade', 'volPc', 'volMic', 'formato', 'cortar', 'vivoGravar'];
 const valor = el => el.type === 'checkbox' ? el.checked : el.value;
 try {
   const s = JSON.parse(localStorage.ajustes || '{}');
@@ -256,7 +256,7 @@ async function listarFontes() {
   if (l.some(f => f.id === antes)) $('fonte').value = antes;
 }
 addEventListener('focus', () => { if (!gravador && !iniciando && document.activeElement !== $('fonte')) listarFontes(); });
-$('pasta').onclick = async () => { $('nomePasta').textContent = await pc.escolherPasta(); };
+$('pasta').onclick = async () => { $('nomePasta').textContent = await pc.escolherPasta(); mostrarEspaco(); };
 $('abrirPasta').onclick = () => pc.abrirPasta();
 
 /* ---------- gravação ---------- */
@@ -279,6 +279,14 @@ const encerrar = () => limpar.splice(0).forEach(f => f());
 const medir = () => !juntador ? null : Promise.race([new Promise(ok => {
   juntador.onmessage = e => ok(e.data.relatorio); juntador.postMessage({ relatorio: true });
 }), new Promise(ok => setTimeout(ok, 500, null))]);
+
+// Dados por segundo da gravação. A live tem a própria taxa, por causa da internet.
+const taxa = () => ({ 720: 5e6, 1080: 9e6, 1440: 16e6 })[$('altura').value] * { normal: 1, alta: 2, maxima: 3.5 }[$('qualidade').value] * ($('fps').value === '60' ? 1.5 : 1);
+async function mostrarEspaco() {
+  const hora = (taxa() + 160000) / 8 * 3600, livre = await pc.espacoLivre().catch(() => null), h = livre / hora;
+  $('espaco').textContent = `Até cerca de ${Math.round(hora / 1e9)} GB por hora.` + (livre === null ? '' : ` Livres no disco: ${Math.round(livre / 1e9)} GB, ou ${h < 1 ? Math.floor(h * 60) + ' min' : Math.floor(h) + ' h'} de gravação.`);
+}
+for (const id of ['altura', 'fps', 'qualidade', 'economia']) $(id).addEventListener('change', () => setTimeout(mostrarEspaco));
 
 async function gravar(aoVivo = false, peloAtalho = false) {
   if (iniciando || gravador) return;
@@ -339,9 +347,8 @@ async function gravar(aoVivo = false, peloAtalho = false) {
     const mimeType = formato(faixas.length > 1), d = new Date(), z = n => String(n).padStart(2, '0');
     const nome = `gravacao_${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}_${z(d.getHours())}-${z(d.getMinutes())}-${z(d.getSeconds())}.${mimeType.includes('mp4') ? 'mp4' : 'webm'}`;
     if (aoVivo && !mimeType.includes('mp4')) throw new Error('este PC não consegue comprimir o vídeo no formato das lives (H.264).');
-    const base = { 720: 5e6, 1080: 9e6, 1440: 16e6 }[altura];
     const r = new MediaRecorder(new MediaStream(faixas), { mimeType, audioBitsPerSecond: 160000,
-      videoBitsPerSecond: aoVivo ? { 720: 3e6, 1080: 4.5e6 }[altura] * (fps === 60 ? 4 / 3 : 1) : (fps === 60 ? base * 1.5 : base) * ($('economia').checked ? .7 : 1),
+      videoBitsPerSecond: aoVivo ? { 720: 3e6, 1080: 4.5e6 }[altura] * (fps === 60 ? 4 / 3 : 1) : taxa(),
       ...(aoVivo ? { videoKeyFrameIntervalDuration: 2000 } : {}) });
     if (aoVivo) { $('estados').replaceChildren(); await pc.vivoComecar(ids); }
     const caminho = salvar ? await pc.criarArquivo(nome, fps) : ''; criou = salvar;
@@ -358,7 +365,7 @@ async function gravar(aoVivo = false, peloAtalho = false) {
       const medida = usaTela ? await medir() : null, micMudo = mic && picoMic < .003;
       gravador = null; encerrar(); $('estado').textContent = 'Salvando...'; $('gravar').disabled = $('pausar').disabled = true;
       await fila; if (aoVivo) await pc.vivoParar(); if (salvar) await pc.fecharArquivo(false).catch(x => { erro = erro || x; });
-      vivo = false; tela(false); await pc.estado(false);
+      vivo = false; tela(false); await pc.estado(false); mostrarEspaco();
       const nomeado = aoVivo ? 'A live' : 'A gravação', onde = salvar ? ` O que foi gravado até ali está em ${caminho}` : '';
       aviso(erro ? `${nomeado} parou com problema. ${explicar(erro)}${onde}` : (aoVivo ? 'Live encerrada. ' : '') + (salvar ? `Salvo em ${caminho} (${(bytes / 1e6).toFixed(1)} MB)` : ''));
       const dicas = [];
@@ -465,6 +472,6 @@ setInterval(() => {
   $('nomePasta').textContent = i.pasta; arquivos.imagem = i.imagem; arquivos.video = i.video;
   if (i.ocupadas.length) aviso('Atalho já usado por outro programa: ' + i.ocupadas.join(', '));
   await montarPlataformas(); $('formato').onchange();
-  await listarFontes(); mostrar();
+  await listarFontes(); mostrar(); mostrarEspaco();
   if ($('usaMic').checked) await abrirMic(localStorage.microfone); // volta como estava da última vez
 })();
