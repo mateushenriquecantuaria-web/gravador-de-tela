@@ -1,7 +1,7 @@
 // Processo principal: janela, atalhos, captura da tela e gravação no disco.
 const { app, BrowserWindow, ipcMain, session, desktopCapturer, dialog, globalShortcut, protocol, net, shell, nativeImage, powerSaveBlocker, Menu } = require('electron');
 const path = require('path'), os = require('os'), fs = require('fs'), { pathToFileURL } = require('url');
-const aovivo = require('./aovivo.js');
+const aovivo = require('./aovivo.js'), Ritmo = require('./ritmo.js');
 
 app.setAppUserModelId('br.gravador.tela');
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
@@ -9,7 +9,7 @@ app.commandLine.appendSwitch('enable-unsafe-swiftshader'); // PC sem placa de v�
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 
 let janela = null, fonteId = null, comSom = false, gravando = false, podeFechar = false, bloqueio = null;
-let arquivo = null; // { fluxo, caminho }
+let arquivo = null; // { fluxo, caminho, ritmo }
 const arqConfig = () => path.join(app.getPath('userData'), 'pastas.json');
 let config = {};
 const salvarConfig = () => { try { fs.writeFileSync(arqConfig(), JSON.stringify(config)); } catch {} };
@@ -99,23 +99,23 @@ ipcMain.handle('escolher-pasta', async () => {
 });
 ipcMain.handle('abrir-pasta', () => { fs.mkdirSync(pastaVideos(), { recursive: true }); return shell.openPath(pastaVideos()); });
 
-ipcMain.handle('criar-arquivo', async (_, nome) => {
+ipcMain.handle('criar-arquivo', async (_, nome, fps) => {
   fs.mkdirSync(pastaVideos(), { recursive: true });
   const caminho = path.join(pastaVideos(), path.basename(nome));
   const fluxo = fs.createWriteStream(caminho, { flags: 'wx' });
   await new Promise((ok, falha) => { fluxo.once('open', ok); fluxo.once('error', falha); });
   fluxo.on('error', () => {}); // o erro chega pelo retorno de cada escrita
-  arquivo = { fluxo, caminho };
+  arquivo = { fluxo, caminho, ritmo: new Ritmo(fps === 60 ? 60 : 30) };
   return caminho;
 });
 ipcMain.handle('escrever', (_, dados) => new Promise((ok, falha) => {
   if (!arquivo) return falha(new Error('o arquivo não está aberto.'));
-  arquivo.fluxo.write(Buffer.from(dados), e => e ? falha(e) : ok());
+  arquivo.fluxo.write(arquivo.ritmo.processar(Buffer.from(dados)), e => e ? falha(e) : ok());
 }));
 ipcMain.handle('fechar-arquivo', async (_, apagar) => {
   if (!arquivo) return;
-  const { fluxo, caminho } = arquivo; arquivo = null;
-  await new Promise(ok => { fluxo.once('close', ok); fluxo.end(); if (fluxo.destroyed) ok(); });
+  const { fluxo, caminho, ritmo } = arquivo; arquivo = null;
+  await new Promise(ok => { fluxo.once('close', ok); fluxo.end(ritmo.resto()); if (fluxo.destroyed) ok(); });
   if (apagar) fs.rmSync(caminho, { force: true }); // só o arquivo vazio que acabou de ser criado
 });
 ipcMain.handle('estado', (_, on, minimizar) => {

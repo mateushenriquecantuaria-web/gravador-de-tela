@@ -19,7 +19,8 @@ try {
   const s = JSON.parse(localStorage.ajustes || '{}');
   for (const k of SALVOS) if (k in s) $(k).type === 'checkbox' ? $(k).checked = s[k] : $(k).value = s[k];
 } catch {}
-addEventListener('change', () => { localStorage.ajustes = JSON.stringify(Object.fromEntries(SALVOS.map(k => [k, valor($(k))]))); });
+const salvarAjustes = () => { localStorage.ajustes = JSON.stringify(Object.fromEntries(SALVOS.map(k => [k, valor($(k))]))); };
+addEventListener('change', salvarAjustes);
 
 /* ---------- câmera e fundo ---------- */
 // Vídeo integrado divide a memória e a força com o jogo: na primeira vez, liga o modo leve sozinho.
@@ -151,6 +152,8 @@ $('cam').onclick = e => {
   motor.postMessage({ cfg: ajustes() }); cancelarPegar(); aviso('');
 };
 
+const SOM_PC = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 2 };
+
 /* ---------- microfone ---------- */
 function audio() {
   if (!ctx) {
@@ -173,11 +176,77 @@ async function abrirMic(id) {
     $('opcoes').disabled = $('gravar').disabled = false;
   }
   $('opMic').hidden = !$('usaMic').checked;
+  $('micEstado').textContent = mic ? 'Nível do microfone' : 'Microfone desligado: sua voz não vai sair';
+  $('micEstado').classList.toggle('desligado', !mic);
 }
 $('usaMic').onchange = () => abrirMic();
 $('ruido').onchange = $('listaMic').onchange = () => abrirMic($('listaMic').value);
 $('volMic').oninput = e => { if (ctx) ganhoMic.gain.value = +e.target.value; };
 $('volPc').oninput = e => { if (ctx) ganhoPc.gain.value = +e.target.value; };
+
+/* ---------- testes de som ---------- */
+const esperar = ms => new Promise(ok => setTimeout(ok, ms));
+const dizer = t => { $('teste').hidden = !t; $('teste').textContent = t; };
+let testando = false;
+async function testar(f) {
+  if (testando || gravador || iniciando) return;
+  testando = iniciando = true;
+  for (const id of ['testarMic', 'testarSom', 'gravar', 'vivo']) $(id).disabled = true;
+  $('opcoes').disabled = true;
+  try { await f(); } catch (e) { dizer('O teste não funcionou. ' + explicar(e)); }
+  testando = iniciando = false; $('opcoes').disabled = false;
+  for (const id of ['testarMic', 'testarSom', 'gravar', 'vivo']) $(id).disabled = false;
+}
+// Grava 5 segundos do microfone, pelo mesmo caminho do vídeo, e toca de volta.
+$('testarMic').onclick = () => testar(async () => {
+  if (!mic) {
+    $('usaMic').checked = true; await abrirMic(localStorage.microfone); $('opcoes').disabled = $('gravar').disabled = true;
+    if (!mic) return dizer('Não consegui ligar o microfone. Veja se ele está conectado e liberado no Windows.');
+    salvarAjustes();
+  }
+  await audio();
+  const destino = ctx.createMediaStreamDestination(); ganhoMic.connect(destino);
+  const r = new MediaRecorder(destino.stream), partes = []; r.ondataavailable = e => partes.push(e.data);
+  const fim = new Promise(ok => { r.onstop = ok; }); picoMic = 0; r.start();
+  const medidor = setInterval(() => { analisador.getFloatTimeDomainData(amostras); for (const v of amostras) picoMic = Math.max(picoMic, Math.abs(v)); }, 20);
+  for (let s = 5; s; s--) { dizer(`Fale agora. Gravando por ${s} segundo${s > 1 ? 's' : ''}...`); await esperar(1000); }
+  clearInterval(medidor); r.stop(); await fim; ganhoMic.disconnect(destino);
+  const pico = picoMic, nome = mic.getAudioTracks()[0].label;
+  if (pico < .003) return dizer(`"${nome}" não captou nenhum som. Escolha outro aparelho em Microfone ou veja se ele está no mudo.`);
+  dizer('Tocando o que você falou...');
+  const url = URL.createObjectURL(new Blob(partes, { type: r.mimeType })), a = new Audio(url);
+  await new Promise((ok, falha) => { a.onended = ok; a.onerror = () => falha(new Error('não consegui tocar a gravação.')); a.play().catch(falha); });
+  URL.revokeObjectURL(url);
+  dizer(pico < .05 ? 'O microfone funciona, mas o som está baixo. Aumente o "Volume do microfone" ou chegue mais perto.' : pico > .98 ? 'O microfone funciona, mas o som está estourando. Diminua o "Volume do microfone".' : 'O microfone funciona. Se você se ouviu bem, pode gravar.');
+});
+// Toca um apito de cada lado, capta o som do PC e compara os dois lados.
+$('testarSom').onclick = () => testar(async () => {
+  await audio(); dizer('Tocando um apito na esquerda e outro na direita...');
+  await pc.usarFonte($('fonte').value, true);
+  const t = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { max: 5 } }, audio: SOM_PC });
+  try {
+    const faixa = t.getAudioTracks()[0];
+    if (!faixa) return dizer('Não consegui captar o som do PC. Veja se há uma caixa de som ou fone ligado.');
+    const fonte = ctx.createMediaStreamSource(new MediaStream([faixa])), div = ctx.createChannelSplitter(2); fonte.connect(div);
+    const an = [0, 1].map(i => { const n = ctx.createAnalyser(); n.fftSize = 8192; div.connect(n, i); return n; });
+    // Mede só a força do apito, para outros sons do PC não atrapalharem.
+    const apito = async (lado, hz) => {
+      const o = ctx.createOscillator(), g = ctx.createGain(), p = ctx.createStereoPanner(); o.frequency.value = hz; g.gain.value = .15; p.pan.value = lado ? 1 : -1;
+      o.connect(g).connect(p).connect(ctx.destination); o.start(); await esperar(900);
+      const f = an.map(n => { const d = new Float32Array(n.frequencyBinCount); n.getFloatFrequencyData(d); const c = Math.round(hz * n.fftSize / ctx.sampleRate); return Math.max(...d.subarray(c - 2, c + 3)); });
+      o.stop(); await esperar(300); return f;
+    };
+    await esperar(400);
+    const e = await apito(0, 660), d = await apito(1, 880), canais = faixa.getSettings().channelCount;
+    fonte.disconnect();
+    if (Math.max(...e) < -75 || Math.max(...d) < -75) return dizer('O apito não chegou à gravação. Aumente o volume do Windows e veja se o som está saindo pelo aparelho certo.');
+    const separa = Math.min(e[0] - e[1], d[1] - d[0]), info = ` (canais: ${canais ?? '?'}, saída: ${ctx.destination.maxChannelCount}, separação: ${Number.isFinite(separa) ? Math.round(separa) + ' dB' : 'total'})`;
+    if (separa > 12) return dizer('O som do PC está em estéreo. Se o jogo sair igual dos dois lados, é o som do próprio jogo.' + info);
+    if (separa < -12) return dizer('O som está em estéreo, mas com os lados trocados. Confira os cabos ou o fone.' + info);
+    dizer((ctx.destination.maxChannelCount < 2 ? 'O aparelho de som está em mono. Isso é comum em fone Bluetooth com o microfone dele ligado: use outro microfone.'
+      : 'O som do PC está chegando em mono. Desligue Configurações > Acessibilidade > Áudio > Áudio mono e teste de novo. Se já estava desligado, anote os números a seguir.') + info);
+  } finally { parar(t); }
+});
 
 /* ---------- escolha da tela e da pasta ---------- */
 async function listarFontes() {
@@ -235,7 +304,7 @@ async function gravar(aoVivo = false, peloAtalho = false) {
       const pedir = audio => navigator.mediaDevices.getDisplayMedia({
         video: { frameRate: { ideal: fps, max: fps }, height: { max: altura }, width: { max: Math.round(altura * 32 / 9) } }, audio });
       let t;
-      try { t = await pedir(som ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 2 } : false); }
+      try { t = await pedir(som ? SOM_PC : false); }
       catch (e) {
         if (!som) throw new Error('não consegui gravar essa tela ou janela. Escolha de novo na lista.');
         await pc.usarFonte($('fonte').value, false); // sem saída de som no PC: grava só a imagem
@@ -259,7 +328,7 @@ async function gravar(aoVivo = false, peloAtalho = false) {
     const faixas = [video];
     if (mic || somPc || aoVivo) {
       await audio();
-      const destino = ctx.createMediaStreamDestination(); destino.channelCount = 2; 
+      const destino = ctx.createMediaStreamDestination(); destino.channelCount = 2;
       const m = mudo = ctx.createGain(); m.connect(destino); ganhoMic.connect(m); ganhoPc.connect(m);
       const silencio = ctx.createConstantSource(); silencio.offset.value = 0; silencio.connect(destino); silencio.start(); // live exige faixa de som
       const fonte = somPc && ctx.createMediaStreamSource(new MediaStream([somPc]));
@@ -275,7 +344,7 @@ async function gravar(aoVivo = false, peloAtalho = false) {
       videoBitsPerSecond: aoVivo ? { 720: 3e6, 1080: 4.5e6 }[altura] * (fps === 60 ? 4 / 3 : 1) : (fps === 60 ? base * 1.5 : base) * ($('economia').checked ? .7 : 1),
       ...(aoVivo ? { videoKeyFrameIntervalDuration: 2000 } : {}) });
     if (aoVivo) { $('estados').replaceChildren(); await pc.vivoComecar(ids); }
-    const caminho = salvar ? await pc.criarArquivo(nome) : ''; criou = salvar;
+    const caminho = salvar ? await pc.criarArquivo(nome, fps) : ''; criou = salvar;
     let fila = Promise.resolve(), erro = null, bytes = 0;
     r.ondataavailable = e => {
       if (!e.data.size) return;

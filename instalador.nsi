@@ -56,7 +56,7 @@ Section
   CreateShortcut "$SMPROGRAMS\Gravador de Tela.lnk" "$INSTDIR\GravadorDeTela.exe" "" "$INSTDIR\resources\icone.ico"
   WriteRegStr HKCU "${REG}" "DisplayName" "Gravador de Tela"
   WriteRegStr HKCU "${REG}" "DisplayIcon" "$INSTDIR\resources\icone.ico"
-  WriteRegStr HKCU "${REG}" "DisplayVersion" "1.3.0"
+  WriteRegStr HKCU "${REG}" "DisplayVersion" "1.4.0"
   WriteRegStr HKCU "${REG}" "UninstallString" '"$INSTDIR\Desinstalar.exe"'
 SectionEnd
 Section Uninstall

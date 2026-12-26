@@ -39,6 +39,7 @@ small{display:block;color:var(--fraco);font-size:12px;font-weight:400}
 #estados i{width:10px;height:10px;border-radius:50%;background:#f0b429;flex:none}#estados .enviando i{background:#37b24d}#estados .falhou i{background:#e5383b}
 .plataforma{border-top:1px solid var(--linha);padding:2px 0 10px}
 input[type=text],input[type=password]{font:inherit;color:var(--texto);background:#2b323a;border:1px solid var(--linha);border-radius:7px;padding:7px 10px;width:100%;min-width:0}
+#micEstado.desligado{color:#ff8f91;font-weight:600}
 #aviso{min-height:21px;overflow-wrap:anywhere}
 .modos{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
 .modos button[aria-pressed=true]:enabled{background:#e9ecef;color:#16191d;border-color:#e9ecef;font-weight:600}.modos [aria-pressed=true] small{color:#444c55}
@@ -74,7 +75,9 @@ meter{width:100%;height:10px}
       <label class="campo" style="margin:0">Volume do PC <input type="range" id="volPc" min="0" max="2" step=".05" value="1"></label>
       <label class="campo" style="margin:0">Volume do microfone <input type="range" id="volMic" min="0" max="3" step=".05" value="1"></label>
     </div>
-    <label class="campo">Nível do microfone <meter id="nivel" min="0" max="1" value="0"></meter></label>
+    <label class="campo"><span id="micEstado" class="desligado">Microfone desligado: sua voz não vai sair</span> <meter id="nivel" min="0" max="1" value="0"></meter></label>
+    <div class="dupla" style="margin-top:10px"><button id="testarMic">Testar microfone</button><button id="testarSom">Testar som do PC</button></div>
+    <div id="teste" role="status" style="margin-top:8px" hidden></div>
   </div>
 </section>
 <fieldset id="opcoes">

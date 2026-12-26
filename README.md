@@ -14,6 +14,7 @@ O instalador baixa cerca de 280 MB de componentes. Se aparecer "O Windows proteg
 - **Modo leve** para vídeo integrado (Ryzen G/GT, Intel): 30 fps, câmera menor e arquivo menor, para sobrar mais placa de vídeo para o jogo. Liga sozinho na primeira vez, se o programa reconhecer a placa.
 - Troca o fundo da câmera por desfoque, cor, imagem ou vídeo, com IA ou pano verde.
 - Transmite para YouTube, Twitch, Facebook, Instagram e outros servidores RTMP, em mais de um ao mesmo tempo.
+- Testa o microfone (grava 5 segundos e toca de volta) e confere se o som do PC está em estéreo.
 - Salva os vídeos em `Vídeos\Gravador de Tela`.
 
 ## Atalhos
