@@ -1,0 +1,158 @@
+// Worker da câmera: recorta a pessoa, troca o fundo e devolve o vídeo pronto.
+// Fica fora da janela para não travar os botões.
+import { FilesetResolver, ImageSegmenter } from './ia/vision_bundle.mjs';
+
+const L = 1280, A = 720, ML = 256, MA = 144;
+const tela = new OffscreenCanvas(L, A);
+const gl = tela.getContext('webgl2', { alpha: false, antialias: false });
+const mini = new OffscreenCanvas(ML, MA), gm = mini.getContext('2d', { willReadFrequently: true });
+const fundo = new OffscreenCanvas(L, A), gf = fundo.getContext('2d', { alpha: false });
+const borrado = new OffscreenCanvas(L / 4, A / 4), gb = borrado.getContext('2d', { alpha: false });
+const pausada = new OffscreenCanvas(L, A), gp = pausada.getContext('2d', { alpha: false });
+gp.fillStyle = '#111827'; gp.fillRect(0, 0, L, A);
+gp.fillStyle = '#e5e7eb'; gp.font = '56px "Segoe UI",sans-serif'; gp.textAlign = 'center'; gp.fillText('Câmera pausada', L / 2, A / 2);
+
+let saida, modo = 'desligada', cfg = {}, ia = null, carregando = null, anterior = null, vez = 0;
+let imagem = null, video = null, chaveFundo = '', ultimoTs = 0, prog, uni, texturas;
+
+const VERTICE = `#version 300 es
+in vec2 p; out vec2 uv; void main(){ uv = vec2(p.x+1., 1.-p.y)/2.; gl_Position = vec4(p,0,1); }`;
+const PIXEL = `#version 300 es
+precision highp float; in vec2 uv; out vec4 cor;
+uniform sampler2D cam, mascara, fundo; uniform int tipo; uniform vec2 escala; uniform vec3 chave; uniform float tol, suave;
+vec2 croma(vec3 c){ float y = dot(c, vec3(.299,.587,.114)); return vec2((c.r-y)*.713, (c.b-y)*.564)*255.; }
+float pano(vec2 q){ return clamp((distance(croma(texture(cam,q).rgb), croma(chave)) - tol) / (2. + suave*.5), 0., 1.); }
+void main(){
+  vec2 q = (uv - .5) * escala + .5;            // preenche o quadro sem distorcer
+  vec3 c = texture(cam, q).rgb;
+  if (tipo == 0) { cor = vec4(c, 1); return; }
+  float m;
+  if (tipo == 1) m = texture(mascara, uv).r;
+  else {
+    vec2 d = vec2(1.5/1280., 1.5/720.);
+    m = (pano(q)*2. + pano(q+d) + pano(q-d) + pano(q+d*vec2(1,-1)) + pano(q+d*vec2(-1,1))) / 6.;
+    if (chave.g > chave.r && chave.g > chave.b) c.g = min(c.g, max(c.r, c.b));       // tira o reflexo do pano
+    else if (chave.b > chave.r && chave.b > chave.g) c.b = min(c.b, max(c.r, c.g));
+  }
+  cor = vec4(mix(texture(fundo, uv).rgb, c, m), 1);
+}`;
+function montarGL() {
+  const sh = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(s)); return s; };
+  prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VERTICE)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, PIXEL));
+  gl.linkProgram(prog); gl.useProgram(prog);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const p = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(p); gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
+  uni = n => gl.getUniformLocation(prog, n);
+  texturas = ['cam', 'mascara', 'fundo'].map((n, i) => {
+    const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t);
+    for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
+    for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR);
+    gl.uniform1i(uni(n), i); return t;
+  });
+  chaveFundo = '';
+}
+// Um jogo pode reiniciar a placa de vídeo: nesse caso remonta tudo.
+tela.addEventListener('webglcontextlost', e => e.preventDefault());
+tela.addEventListener('webglcontextrestored', montarGL);
+
+function carregarIA() {
+  return carregando ??= (async () => {
+    const arquivos = await FilesetResolver.forVisionTasks(new URL('./ia', import.meta.url).href, true);
+    ia = await ImageSegmenter.createFromOptions(arquivos, {
+      baseOptions: { modelAssetPath: new URL('./ia/selfie_segmenter.tflite', import.meta.url).href, delegate: 'CPU' },
+      runningMode: 'VIDEO', outputConfidenceMasks: true, outputCategoryMask: false
+    });
+  })().catch(e => { carregando = null; throw e; });
+}
+function cobrir(g, img, w, h, L, A) {
+  const k = Math.max(L / w, A / h), l = w * k, a = h * k;
+  g.drawImage(img, (L - l) / 2, (A - a) / 2, l, a);
+}
+function mascaraIA(quadro) {
+  cobrir(gm, quadro, quadro.displayWidth, quadro.displayHeight, ML, MA);
+  ultimoTs = Math.max(ultimoTs + 1, performance.now());
+  const r = ia.segmentForVideo(mini, ultimoTs), ms = r.confidenceMasks;
+  const m = Float32Array.from(ms[ms.length - 1].getAsFloat32Array());
+  r.close();
+  // Mistura com o quadro anterior para a borda não tremer.
+  if (anterior && anterior.length === m.length) for (let i = 0; i < m.length; i++) m[i] = .7 * m[i] + .3 * anterior[i];
+  anterior = m;
+  const faixa = .08 + cfg.suavidade / 100 * .4, b = new Uint8Array(m.length), s = new Uint8Array(m.length);
+  for (let i = 0; i < m.length; i++) b[i] = Math.max(0, Math.min(1, (m[i] - .5) / faixa + .5)) * 255;
+  for (let y = 0; y < MA; y++) for (let x = 0; x < ML; x++) {
+    let t = 0, n = 0;
+    for (let j = Math.max(0, y - 1); j <= Math.min(MA - 1, y + 1); j++) for (let i = Math.max(0, x - 1); i <= Math.min(ML - 1, x + 1); i++) { t += b[j * ML + i]; n++; }
+    s[y * ML + x] = t / n;
+  }
+  gl.activeTexture(gl.TEXTURE1); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, ML, MA, 0, gl.RED, gl.UNSIGNED_BYTE, s);
+}
+function enviarFundo(quadro) {
+  let origem = fundo, chave = '';
+  // Sem arquivo carregado, usa desfoque para nunca mostrar o quarto.
+  const tipo = (cfg.fundo === 'imagem' && !imagem) || (cfg.fundo === 'video' && !video) ? 'desfoque' : cfg.fundo;
+  if (tipo === 'desfoque') {
+    gb.filter = `blur(${1 + cfg.desfoque / 8}px)`;
+    cobrir(gb, quadro, quadro.displayWidth, quadro.displayHeight, L / 4 + 8, A / 4 + 8); origem = borrado;
+  } else if (tipo === 'cor') {
+    chave = cfg.corFundo; if (chave === chaveFundo) return;
+    gf.fillStyle = cfg.corFundo; gf.fillRect(0, 0, L, A);
+  } else if (tipo === 'imagem') {
+    chave = 'imagem'; if (chave === chaveFundo) return;
+    cobrir(gf, imagem, imagem.width, imagem.height, L, A);
+  } else cobrir(gf, video, video.displayWidth, video.displayHeight, L, A);
+  chaveFundo = chave;
+  gl.activeTexture(gl.TEXTURE2); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, origem);
+}
+function emitir(canvas) {
+  if (saida && saida.desiredSize > 0) saida.write(new VideoFrame(canvas, { timestamp: Math.round(performance.now() * 1000) })).catch(() => {});
+}
+function processar(quadro) {
+  let tipo = 0;
+  if (modo === 'efeito') {
+    if (cfg.recorte === 'ia') {
+      if (!ia) return emitir(pausada); // enquanto a IA abre, não mostra o fundo verdadeiro
+      mascaraIA(quadro); tipo = 1;
+    } else tipo = 2;
+    enviarFundo(quadro);
+  }
+  const w = quadro.displayWidth, h = quadro.displayHeight, k = Math.max(L / w, A / h);
+  gl.activeTexture(gl.TEXTURE0); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, quadro);
+  gl.viewport(0, 0, L, A);
+  gl.uniform1i(uni('tipo'), tipo); gl.uniform2f(uni('escala'), L / (w * k), A / (h * k));
+  const c = parseInt((cfg.corPano || '#00b140').slice(1), 16);
+  gl.uniform3f(uni('chave'), (c >> 16) / 255, (c >> 8 & 255) / 255, (c & 255) / 255);
+  gl.uniform1f(uni('tol'), cfg.tolerancia); gl.uniform1f(uni('suave'), cfg.suavidade);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  if (!gl.isContextLost()) emitir(tela);
+}
+function falhou(e) { modo = 'desligada'; anterior = null; emitir(pausada); postMessage({ erro: String(e.message || e) }); }
+
+async function lerCamera(stream) {
+  const minha = ++vez, r = stream.getReader(); anterior = null;
+  let n = 0, t0 = performance.now();
+  for (;;) {
+    const { done, value } = await r.read();
+    if (done) return;
+    if (minha !== vez) { value.close(); r.cancel(); return; }
+    try { if (modo !== 'desligada') processar(value); } catch (e) { falhou(e); }
+    value.close(); n++;
+    if (performance.now() - t0 > 1000) { postMessage({ fps: Math.round(n * 1000 / (performance.now() - t0)) }); n = 0; t0 = performance.now(); }
+  }
+}
+async function lerFundo(stream) {
+  const r = stream.getReader();
+  for (;;) { const { done, value } = await r.read(); if (done) return; if (video) video.close(); video = value; }
+}
+montarGL();
+setInterval(() => { if (modo === 'desligada') emitir(pausada); }, 200);
+onmessage = ({ data: d }) => {
+  if (d.saida) saida = d.saida.getWriter();
+  if (d.cfg) cfg = d.cfg;
+  if (d.modo) { modo = d.modo; if (modo === 'desligada') { vez++; emitir(pausada); } }
+  if ('imagem' in d) { imagem = d.imagem; chaveFundo = ''; }
+  if (d.videoFundo) lerFundo(d.videoFundo);
+  if (d.semVideo && video) { video.close(); video = null; }
+  if (modo === 'efeito' && cfg.recorte === 'ia' && !ia) carregarIA().catch(falhou);
+  if (d.camera) lerCamera(d.camera);
+};

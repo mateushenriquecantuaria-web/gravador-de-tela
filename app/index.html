@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; media-src 'self' blob: mediastream:; connect-src 'self' app: blob:; img-src 'self' blob:">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gravador de Tela</title>
+<style>
+:root{color-scheme:dark;--fundo:#16191d;--painel:#20252b;--linha:#353c45;--texto:#e9ecef;--fraco:#a3adb8;--rec:#e5383b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--fundo);color:var(--texto);font:15px/1.4 "Segoe UI",system-ui,sans-serif}
+main{max-width:1280px;margin:auto;padding:16px;display:grid;gap:16px;grid-template-columns:minmax(0,1fr) 340px;align-items:start}
+fieldset{border:0;margin:0;padding:0;min-width:0;display:grid;gap:10px}
+fieldset:disabled{opacity:.5}
+.cartao{background:var(--painel);border-radius:10px;padding:11px 14px}
+h2{font-size:15px;margin:0}
+.liga{display:flex;gap:9px;align-items:center;cursor:pointer;margin-top:8px}
+.forte{font-weight:600;margin:0}
+input[type=checkbox]{width:17px;height:17px;accent-color:var(--rec);flex:none}
+input[type=range]{width:100%;accent-color:var(--rec)}
+input[type=color]{width:100%;height:36px;padding:3px;background:#2b323a;border:1px solid var(--linha);border-radius:7px}
+label.campo{display:grid;gap:3px;font-size:13px;color:var(--fraco);margin-top:8px;min-width:0}
+.dupla{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+select,button{font:inherit;color:var(--texto);background:#2b323a;border:1px solid var(--linha);border-radius:7px;padding:7px 10px;width:100%;min-width:0;text-overflow:ellipsis}
+button{cursor:pointer;overflow:hidden}button:hover:enabled{background:#363f49}button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid #fff;outline-offset:2px}
+small{display:block;color:var(--fraco);font-size:12px;font-weight:400}
+#palco{position:relative;aspect-ratio:16/9;background:#0c0e10;border:1px solid var(--linha);border-radius:10px;overflow:hidden;display:grid;place-items:center;color:var(--fraco);text-align:center}
+#cam{position:absolute;object-fit:cover}
+#cam.espelho{transform:scaleX(-1)}
+#cam.pegar{cursor:crosshair}
+#tempo{font-size:40px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--texto)}
+.gravando #palco{border-color:var(--rec)}.gravando #tempo{color:#ff6b6d}
+.botoes{display:grid;grid-template-columns:1.3fr 1.3fr 1fr;gap:10px;margin:12px 0}
+.botoes button{padding:9px}
+#gravar{background:var(--rec);border-color:var(--rec);font-weight:700}#gravar small{color:#ffe3e3}#gravar:hover:enabled{background:#c92a2d}
+#vivo{border-color:#ff6b6d;font-weight:700}
+#estados{display:grid;gap:4px}#estados div{display:flex;gap:8px;align-items:center}
+#estados i{width:10px;height:10px;border-radius:50%;background:#f0b429;flex:none}#estados .enviando i{background:#37b24d}#estados .falhou i{background:#e5383b}
+.plataforma{border-top:1px solid var(--linha);padding:2px 0 10px}
+input[type=text],input[type=password]{font:inherit;color:var(--texto);background:#2b323a;border:1px solid var(--linha);border-radius:7px;padding:7px 10px;width:100%;min-width:0}
+#aviso{min-height:21px;overflow-wrap:anywhere}
+.modos{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
+.modos button[aria-pressed=true]:enabled{background:#e9ecef;color:#16191d;border-color:#e9ecef;font-weight:600}.modos [aria-pressed=true] small{color:#444c55}
+meter{width:100%;height:10px}
+[hidden]{display:none!important}
+@media(max-width:760px){main{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<main>
+<section>
+  <div id="palco">
+    <div><div id="tempo">00:00:00</div><div id="estado">Pronto para gravar</div></div>
+    <video id="cam" autoplay muted playsinline hidden></video>
+  </div>
+  <div class="botoes">
+    <button id="gravar"><span>Gravar</span><small>Ctrl+Shift+F7</small></button>
+    <button id="vivo"><span>Entrar ao vivo</span><small>Nas plataformas marcadas</small></button>
+    <button id="pausar" disabled><span>Pausar</span><small>Ctrl+Shift+F8</small></button>
+  </div>
+  <div id="aviso" role="status"></div>
+  <div id="estados" role="status"></div>
+  <div class="cartao" style="margin-top:10px">
+    <h2>Câmera <small id="fpsCam" style="display:inline"></small></h2>
+    <div class="modos" id="modos">
+      <button data-modo="desligada" aria-pressed="true">Desligada<small>Ctrl+Shift+F9</small></button>
+      <button data-modo="normal" aria-pressed="false">Normal<small>Ctrl+Shift+F10</small></button>
+      <button data-modo="efeito" aria-pressed="false">Com fundo<small>Ctrl+Shift+F11</small></button>
+    </div>
+  </div>
+  <div class="cartao" style="margin-top:10px">
+    <div class="dupla">
+      <label class="campo" style="margin:0">Volume do PC <input type="range" id="volPc" min="0" max="2" step=".05" value="1"></label>
+      <label class="campo" style="margin:0">Volume do microfone <input type="range" id="volMic" min="0" max="3" step=".05" value="1"></label>
+    </div>
+    <label class="campo">Nível do microfone <meter id="nivel" min="0" max="1" value="0"></meter></label>
+  </div>
+</section>
+<fieldset id="opcoes">
+  <div class="cartao">
+    <label class="liga forte"><input type="checkbox" id="usaTela" checked> Gravar a tela</label>
+    <label class="campo">O que gravar <select id="fonte"></select></label>
+    <div class="dupla">
+      <label class="campo">Resolução <select id="altura"><option value="720">720p (leve)</option><option value="1080" selected>1080p</option><option value="1440">1440p</option></select></label>
+      <label class="campo">Quadros <select id="fps"><option value="30">30 fps (leve)</option><option value="60">60 fps</option></select></label>
+    </div>
+    <label class="liga"><input type="checkbox" id="usaSom" checked> Som do PC</label>
+    <label class="liga"><input type="checkbox" id="minimizar" checked> Minimizar ao gravar</label>
+  </div>
+  <div class="cartao">
+    <label class="liga forte"><input type="checkbox" id="usaMic"> Microfone</label>
+    <div id="opMic" hidden>
+      <label class="campo">Aparelho <select id="listaMic"></select></label>
+      <label class="liga"><input type="checkbox" id="ruido" checked> Reduzir ruído</label>
+    </div>
+  </div>
+  <div class="cartao" id="opCam" hidden>
+    <h2>Ajustes da câmera</h2>
+    <label class="campo">Aparelho <select id="listaCam"></select></label>
+    <div class="dupla">
+      <label class="campo">Posição <select id="canto"><option value="bd">Embaixo, direita</option><option value="be">Embaixo, esquerda</option><option value="cd">Em cima, direita</option><option value="ce">Em cima, esquerda</option></select></label>
+      <label class="campo">Tamanho <select id="tamanho"><option value="0.15">Pequena</option><option value="0.22" selected>Média</option><option value="0.32">Grande</option></select></label>
+    </div>
+    <label class="liga"><input type="checkbox" id="redonda"> Câmera redonda</label>
+    <label class="liga"><input type="checkbox" id="espelhar" checked> Espelhar só na minha prévia</label>
+  </div>
+  <div class="cartao" id="opFundo" hidden>
+    <h2>Fundo da câmera</h2>
+    <div class="dupla">
+      <label class="campo">Recorte <select id="recorte"><option value="ia">Sem pano (IA)</option><option value="chroma">Pano verde</option></select></label>
+      <label class="campo">Fundo <select id="fundo"><option value="desfoque">Desfoque</option><option value="cor">Cor</option><option value="imagem">Imagem</option><option value="video">Vídeo</option></select></label>
+    </div>
+    <label class="campo" data-se="desfoque">Intensidade do desfoque <input type="range" id="desfoque" min="5" max="100" value="50"></label>
+    <label class="campo" data-se="cor">Cor do fundo <input type="color" id="corFundo" value="#1e3c6e"></label>
+    <div data-se="imagem video" style="margin-top:10px"><button id="arquivo">Escolher arquivo</button></div>
+    <div data-se="chroma">
+      <label class="campo">Cor do pano <input type="color" id="corPano" value="#00b140"></label>
+      <button id="pegarCor" style="margin-top:8px">Pegar a cor na imagem</button>
+      <label class="campo">Tolerância <input type="range" id="tolerancia" min="5" max="100" value="35"></label>
+    </div>
+    <label class="campo">Borda suave <input type="range" id="suavidade" min="0" max="100" value="30"></label>
+  </div>
+  <div class="cartao">
+    <h2 style="margin-bottom:8px">Ao vivo</h2>
+    <div id="plataformas"></div>
+    <label class="campo">Formato da live <select id="formato"><option value="deitado">Deitado, 16:9 (YouTube, Twitch, Facebook)</option><option value="pe">Em pé, 9:16 (Instagram, TikTok, Shorts)</option></select></label>
+    <label class="liga" id="opCortar"><input type="checkbox" id="cortar" checked> Cortar os lados da tela para preencher</label>
+    <label class="liga"><input type="checkbox" id="vivoGravar" checked> Salvar a live no PC também</label>
+  </div>
+  <div class="cartao">
+    <h2>Pasta dos vídeos</h2>
+    <small id="nomePasta" style="margin:4px 0 8px;overflow-wrap:anywhere"></small>
+    <div class="dupla"><button id="pasta">Mudar</button><button id="abrirPasta">Abrir</button></div>
+  </div>
+</fieldset>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

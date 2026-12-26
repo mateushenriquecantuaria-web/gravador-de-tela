@@ -1,0 +1,362 @@
+const $ = id => document.getElementById(id);
+let mic = null, camReal = null, ctx = null, fonteMic = null, ganhoMic, ganhoPc, analisador;
+let modo = 'desligada', pegando = false, trocando = Promise.resolve();
+let gravador = null, iniciando = false, juntador = null, limpar = [], inicio = 0, acumulado = 0, fecharDepois = false, vivo = false, espera = false, mudo = null;
+
+const aviso = t => $('aviso').textContent = t;
+const parar = s => s && s.getTracks().forEach(t => t.stop());
+const explicar = e => ({
+  NotAllowedError: 'O Windows bloqueou o acesso. Veja Configurações > Privacidade > Câmera e Microfone, e libere para aplicativos da área de trabalho.',
+  NotFoundError: 'Aparelho não encontrado. Confira se está conectado.',
+  NotReadableError: 'O aparelho está sendo usado por outro programa.',
+  OverconstrainedError: 'Esse aparelho não está mais conectado. Escolha outro.'
+}[e.name] || (/ENOSPC/.test(e.message) ? 'O disco está cheio.' : 'Erro: ' + e.message));
+
+/* ---------- ajustes que ficam salvos ---------- */
+const SALVOS = ['usaTela', 'altura', 'fps', 'usaSom', 'minimizar', 'ruido', 'canto', 'tamanho', 'redonda', 'espelhar', 'recorte', 'fundo', 'desfoque', 'corFundo', 'corPano', 'tolerancia', 'suavidade', 'volPc', 'volMic', 'formato', 'cortar', 'vivoGravar'];
+const valor = el => el.type === 'checkbox' ? el.checked : el.value;
+try {
+  const s = JSON.parse(localStorage.ajustes || '{}');
+  for (const k of SALVOS) if (k in s) $(k).type === 'checkbox' ? $(k).checked = s[k] : $(k).value = s[k];
+} catch {}
+addEventListener('change', () => { localStorage.ajustes = JSON.stringify(Object.fromEntries(SALVOS.map(k => [k, valor($(k))]))); });
+
+/* ---------- câmera e fundo ---------- */
+const camSaida = new MediaStreamTrackGenerator({ kind: 'video' });
+const motor = new Worker('camera.js', { type: 'module' });
+motor.postMessage({ saida: camSaida.writable, cfg: ajustes() }, [camSaida.writable]);
+motor.onerror = e => { aviso('Erro na câmera: ' + e.message); };
+motor.onmessage = ({ data: d }) => {
+  if (d.fps) $('fpsCam').textContent = modo === 'desligada' ? '' : d.fps + ' fps';
+  if (d.erro) mudarModo('desligada').then(() => aviso('A câmera foi desligada. Erro: ' + d.erro));
+};
+$('cam').srcObject = new MediaStream([camSaida]);
+function ajustes() {
+  return { recorte: $('recorte').value, fundo: $('fundo').value, desfoque: +$('desfoque').value, corFundo: $('corFundo').value, corPano: $('corPano').value, tolerancia: +$('tolerancia').value, suavidade: +$('suavidade').value };
+}
+async function listar(tipo, select, stream) {
+  const atual = stream.getTracks()[0].getSettings().deviceId;
+  const l = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === tipo);
+  select.replaceChildren(...l.map((d, i) => new Option(d.label || 'Aparelho ' + (i + 1), d.deviceId, false, d.deviceId === atual)));
+}
+async function abrirCamera(id) {
+  parar(camReal); camReal = null;
+  const pedir = id => navigator.mediaDevices.getUserMedia({ video: { deviceId: id ? { exact: id } : undefined, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } } });
+  camReal = await pedir(id).catch(e => { if (id && e.name === 'OverconstrainedError') return pedir(); throw e; });
+  const f = camReal.getVideoTracks()[0];
+  f.addEventListener('ended', () => { mudarModo('desligada').then(() => aviso('A câmera foi desconectada.')); });
+  const camera = new MediaStreamTrackProcessor({ track: f, maxBufferSize: 1 }).readable;
+  motor.postMessage({ camera }, [camera]);
+  await listar('videoinput', $('listaCam'), camReal);
+  localStorage.camera = $('listaCam').value;
+}
+// Um pedido por vez: apertar o atalho várias vezes não embola a câmera.
+const mudarModo = m => trocando = trocando.then(() => aplicarModo(m));
+async function aplicarModo(m) {
+  if (gravador && !vivo && $('usaTela').checked && !juntador?.temCam && m !== 'desligada') return aviso('Para a câmera aparecer no vídeo, ligue ela antes de começar a gravar.');
+  aviso(''); cancelarPegar();
+  try {
+    if (m === 'efeito') await carregarFundo();
+    modo = m; motor.postMessage({ modo: m, cfg: ajustes() });
+    if (m === 'desligada') { parar(camReal); camReal = null; $('fpsCam').textContent = ''; }
+    else if (!camReal) await abrirCamera(localStorage.camera);
+  } catch (e) { modo = 'desligada'; motor.postMessage({ modo }); parar(camReal); camReal = null; aviso(explicar(e)); }
+  if (juntador) juntador.postMessage({ mostrarCam: modo !== 'desligada' });
+  mostrar();
+}
+function mostrar() {
+  for (const b of $('modos').children) b.setAttribute('aria-pressed', b.dataset.modo === modo);
+  const ligada = modo !== 'desligada';
+  $('cam').hidden = !ligada; $('opCam').hidden = !ligada; $('opFundo').hidden = modo !== 'efeito';
+  const ativos = [$('fundo').value, $('recorte').value];
+  document.querySelectorAll('[data-se]').forEach(e => e.hidden = !e.dataset.se.split(' ').some(x => ativos.includes(x)));
+  $('arquivo').textContent = arquivos[$('fundo').value] || 'Escolher arquivo';
+  $('cam').classList.toggle('espelho', $('espelhar').checked); $('cam').classList.toggle('pegar', pegando);
+  const c = $('canto').value, s = $('cam').style, redonda = $('redonda').checked;
+  s.inset = 'auto';
+  if (pegando || !$('usaTela').checked) { s.inset = 0; s.width = s.height = '100%'; s.borderRadius = 0; s.aspectRatio = 'auto'; return; }
+  s.height = 'auto'; s.width = $('tamanho').value * 100 * (redonda ? 9 / 16 * 1.4 : 1) + '%';
+  s.aspectRatio = redonda ? 1 : 16 / 9; s.borderRadius = redonda ? '50%' : '8px';
+  s[c[0] === 'b' ? 'bottom' : 'top'] = '3%'; s[c[1] === 'd' ? 'right' : 'left'] = '2%';
+}
+
+const arquivos = { imagem: '', video: '' };
+let carregado = '', videoFundo = null;
+function soltarVideo() {
+  if (!videoFundo) return;
+  videoFundo.pause(); parar(videoFundo.faixas); URL.revokeObjectURL(videoFundo.src); videoFundo.removeAttribute('src'); videoFundo.load(); videoFundo = null;
+  motor.postMessage({ semVideo: true });
+}
+async function carregarFundo(forcar) {
+  const t = $('fundo').value;
+  if (!forcar && carregado === t) return;
+  soltarVideo(); carregado = t;
+  if (t !== 'imagem' && t !== 'video') return;
+  if (!arquivos[t]) return aviso('Clique em "Escolher arquivo" para colocar o fundo. Até lá fica o desfoque.');
+  try {
+    const r = await fetch('/fundo/' + t); if (!r.ok) throw new Error();
+    const b = await r.blob();
+    if (t === 'imagem') { const imagem = await createImageBitmap(b); motor.postMessage({ imagem }, [imagem]); return; }
+    const v = document.createElement('video'); v.muted = v.loop = true; v.src = URL.createObjectURL(b); videoFundo = v;
+    await v.play();
+    v.faixas = v.captureStream();
+    const s = new MediaStreamTrackProcessor({ track: v.faixas.getVideoTracks()[0], maxBufferSize: 1 }).readable;
+    motor.postMessage({ videoFundo: s }, [s]);
+  } catch { soltarVideo(); arquivos[t] = ''; carregado = ''; aviso('Não consegui abrir esse arquivo de fundo. Escolha outro.'); }
+}
+$('arquivo').onclick = async () => {
+  const t = $('fundo').value, nome = await pc.escolherFundo(t);
+  if (nome) { arquivos[t] = nome; aviso(''); await carregarFundo(true); mostrar(); }
+};
+for (const id of ['desfoque', 'corFundo', 'corPano', 'tolerancia', 'suavidade']) $(id).oninput = () => motor.postMessage({ cfg: ajustes() });
+$('recorte').onchange = $('fundo').onchange = async () => { aviso(''); await carregarFundo(); motor.postMessage({ cfg: ajustes() }); mostrar(); };
+for (const id of ['canto', 'tamanho', 'redonda', 'espelhar', 'usaTela']) $(id).onchange = mostrar;
+$('modos').onclick = e => { const b = e.target.closest('button'); if (b) mudarModo(b.dataset.modo); };
+$('listaCam').onchange = () => { localStorage.camera = $('listaCam').value; trocando = trocando.then(() => abrirCamera($('listaCam').value)).catch(e => mudarModo('desligada').then(() => aviso(explicar(e)))); };
+
+// Conta-gotas: mostra a imagem original grande e pega a cor onde clicar.
+function cancelarPegar() { if (pegando) { pegando = false; motor.postMessage({ modo }); mostrar(); } }
+$('pegarCor').onclick = () => {
+  if (pegando) return cancelarPegar();
+  pegando = true; motor.postMessage({ modo: 'normal' }); mostrar(); aviso('Clique no pano, na imagem.');
+};
+$('cam').onclick = e => {
+  if (!pegando) return;
+  const v = $('cam'), q = v.getBoundingClientRect();
+  let x = (e.clientX - q.left) / q.width; if ($('espelhar').checked) x = 1 - x;
+  const c = new OffscreenCanvas(1, 1), g = c.getContext('2d');
+  g.drawImage(v, x * v.videoWidth - 5, (e.clientY - q.top) / q.height * v.videoHeight - 5, 11, 11, 0, 0, 1, 1);
+  $('corPano').value = '#' + [...g.getImageData(0, 0, 1, 1).data].slice(0, 3).map(n => n.toString(16).padStart(2, '0')).join('');
+  $('corPano').dispatchEvent(new Event('change', { bubbles: true }));
+  motor.postMessage({ cfg: ajustes() }); cancelarPegar(); aviso('');
+};
+
+/* ---------- microfone ---------- */
+function audio() {
+  if (!ctx) {
+    ctx = new AudioContext(); ganhoMic = ctx.createGain(); ganhoPc = ctx.createGain();
+    analisador = ctx.createAnalyser(); ganhoMic.connect(analisador);
+    ganhoMic.gain.value = +$('volMic').value; ganhoPc.gain.value = +$('volPc').value;
+  }
+  return ctx.resume();
+}
+async function abrirMic(id) {
+  parar(mic); mic = null; if (fonteMic) fonteMic.disconnect();
+  if ($('usaMic').checked) {
+    $('opcoes').disabled = $('gravar').disabled = true;
+    try {
+      const r = $('ruido').checked;
+      mic = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: id ? { exact: id } : undefined, noiseSuppression: r, echoCancellation: r, autoGainControl: r } });
+      await audio(); fonteMic = ctx.createMediaStreamSource(mic); fonteMic.connect(ganhoMic);
+      await listar('audioinput', $('listaMic'), mic); aviso('');
+    } catch (e) { $('usaMic').checked = false; aviso(explicar(e)); }
+    $('opcoes').disabled = $('gravar').disabled = false;
+  }
+  $('opMic').hidden = !$('usaMic').checked;
+}
+$('usaMic').onchange = () => abrirMic();
+$('ruido').onchange = $('listaMic').onchange = () => abrirMic($('listaMic').value);
+$('volMic').oninput = e => { if (ctx) ganhoMic.gain.value = +e.target.value; };
+$('volPc').oninput = e => { if (ctx) ganhoPc.gain.value = +e.target.value; };
+
+/* ---------- escolha da tela e da pasta ---------- */
+async function listarFontes() {
+  const antes = $('fonte').value, l = await pc.fontes(), telas = l.filter(f => f.id.startsWith('screen:'));
+  $('fonte').replaceChildren(...telas.map((f, i) => new Option(telas.length > 1 ? 'Tela inteira ' + (i + 1) : 'Tela inteira', f.id)),
+    ...l.filter(f => !f.id.startsWith('screen:')).map(f => new Option('Janela: ' + f.nome.slice(0, 60), f.id)));
+  if (l.some(f => f.id === antes)) $('fonte').value = antes;
+}
+addEventListener('focus', () => { if (!gravador && !iniciando && document.activeElement !== $('fonte')) listarFontes(); });
+$('pasta').onclick = async () => { $('nomePasta').textContent = await pc.escolherPasta(); };
+$('abrirPasta').onclick = () => pc.abrirPasta();
+
+/* ---------- gravação ---------- */
+function juntar(faixaTela, faixaCam, extra = {}) {
+  const w = new Worker('juntar.js'), saida = new MediaStreamTrackGenerator({ kind: 'video' });
+  const ler = f => new MediaStreamTrackProcessor({ track: f, maxBufferSize: 1 }).readable;
+  const tela = faixaTela ? ler(faixaTela) : null, cam = faixaCam ? ler(faixaCam) : null;
+  w.postMessage({ tela, cam, comCamera: modo !== 'desligada', cortar: $('cortar').checked, ...extra, saida: saida.writable, canto: $('canto').value, tamanho: +$('tamanho').value, redonda: $('redonda').checked }, [saida.writable, ...(tela ? [tela] : []), ...(cam ? [cam] : [])]);
+  w.temCam = !!cam; juntador = w;
+  limpar.push(() => { w.terminate(); saida.stop(); juntador = null; });
+  return saida;
+}
+function formato(comAudio) {
+  const a = (v, som) => v + (comAudio ? ',' + som : '');
+  return ['video/mp4;codecs=' + a('avc1.640034', 'mp4a.40.2'), 'video/mp4;codecs=' + a('avc1.640034', 'opus'), 'video/webm;codecs=' + a('vp8', 'opus'), 'video/webm'].find(t => MediaRecorder.isTypeSupported(t));
+}
+const encerrar = () => limpar.splice(0).forEach(f => f());
+
+async function gravar(aoVivo = false) {
+  if (iniciando || gravador) return;
+  iniciando = true; $('gravar').disabled = $('vivo').disabled = true; let criou = false;
+  try {
+    await trocando;
+    const usaTela = $('usaTela').checked, comCam = modo !== 'desligada';
+    if (!usaTela && !comCam) throw { name: '', message: 'ligue a tela ou a câmera para gravar.' };
+    cancelarPegar(); $('opcoes').disabled = true; aviso('');
+    const ids = aoVivo ? marcadas() : [], emPe = $('formato').value === 'pe';
+    if (aoVivo && !ids.length) throw { name: '', message: 'marque pelo menos uma plataforma no quadro "Ao vivo".' };
+    const salvar = !aoVivo || $('vivoGravar').checked;
+    const fps = +$('fps').value, altura = aoVivo ? Math.min(1080, +$('altura').value) : +$('altura').value;
+    // Live tem tamanho fixo; em pé, a altura escolhida vira a largura.
+    const largo = altura * 16 / 9, fixo = aoVivo ? { vivo: true, fps, largura: emPe ? altura : largo, altura: emPe ? largo : altura } : null;
+    let video, somPc = null, extra = '';
+    if (usaTela) {
+      const som = $('usaSom').checked;
+      await pc.usarFonte($('fonte').value, som);
+      const pedir = audio => navigator.mediaDevices.getDisplayMedia({
+        video: { frameRate: { ideal: fps, max: fps }, height: { max: altura }, width: { max: Math.round(altura * 32 / 9) } }, audio });
+      let t;
+      try { t = await pedir(som ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false } : false); }
+      catch (e) {
+        if (!som) throw new Error('não consegui gravar essa tela ou janela. Escolha de novo na lista.');
+        await pc.usarFonte($('fonte').value, false); // sem saída de som no PC: grava só a imagem
+        t = await pedir(false).catch(() => { throw new Error('não consegui gravar essa tela ou janela. Escolha de novo na lista.'); });
+      }
+      limpar.push(() => parar(t));
+      video = t.getVideoTracks()[0]; somPc = t.getAudioTracks()[0];
+      video.addEventListener('ended', finalizar);
+      if (som && !somPc) extra = ' Atenção: não consegui pegar o som do PC.';
+      // Tela inteira sem câmera vai direto para o codificador, que é o caminho mais leve.
+      if (aoVivo || comCam || !$('fonte').value.startsWith('screen:')) {
+        const c = comCam || aoVivo ? camSaida.clone() : null;
+        if (c) limpar.push(() => c.stop());
+        video = juntar(video, c, fixo || {});
+      }
+    } else {
+      const c = video = camSaida.clone(); limpar.push(() => c.stop());
+      if (aoVivo) video = juntar(null, c, fixo);
+    }
+
+    const faixas = [video];
+    if (mic || somPc || aoVivo) {
+      await audio();
+      const destino = ctx.createMediaStreamDestination(); 
+      const m = mudo = ctx.createGain(); m.connect(destino); ganhoMic.connect(m); ganhoPc.connect(m);
+      const silencio = ctx.createConstantSource(); silencio.offset.value = 0; silencio.connect(destino); silencio.start(); // live exige faixa de som
+      const fonte = somPc && ctx.createMediaStreamSource(new MediaStream([somPc]));
+      if (fonte) fonte.connect(ganhoPc);
+      limpar.push(() => { silencio.stop(); ganhoMic.disconnect(m); ganhoPc.disconnect(m); mudo = null; if (fonte) fonte.disconnect(); });
+      faixas.push(destino.stream.getAudioTracks()[0]);
+    }
+    const mimeType = formato(faixas.length > 1), d = new Date(), z = n => String(n).padStart(2, '0');
+    const nome = `gravacao_${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}_${z(d.getHours())}-${z(d.getMinutes())}-${z(d.getSeconds())}.${mimeType.includes('mp4') ? 'mp4' : 'webm'}`;
+    if (aoVivo && !mimeType.includes('mp4')) throw new Error('este PC não consegue comprimir o vídeo no formato das lives (H.264).');
+    const base = { 720: 5e6, 1080: 9e6, 1440: 16e6 }[altura];
+    const r = new MediaRecorder(new MediaStream(faixas), { mimeType, audioBitsPerSecond: 160000,
+      videoBitsPerSecond: aoVivo ? { 720: 3e6, 1080: 4.5e6 }[altura] * (fps === 60 ? 4 / 3 : 1) : fps === 60 ? base * 1.5 : base,
+      ...(aoVivo ? { videoKeyFrameIntervalDuration: 2000 } : {}) });
+    if (aoVivo) { $('estados').replaceChildren(); await pc.vivoComecar(ids); }
+    const caminho = salvar ? await pc.criarArquivo(nome) : ''; criou = salvar;
+    let fila = Promise.resolve(), erro = null, bytes = 0;
+    r.ondataavailable = e => {
+      if (!e.data.size) return;
+      fila = fila.then(async () => { if (erro) return;
+        const b = await e.data.arrayBuffer();
+        if (aoVivo && await pc.vivoDados(b) && !salvar) throw new Error('nenhuma plataforma aceitou a live.');
+        if (salvar) await pc.escrever(b); bytes += e.data.size; }).catch(x => { erro = x; finalizar(); });
+    };
+    r.onerror = e => { erro = erro || e.error || new Error('a gravação foi interrompida.'); };
+    r.onstop = async () => {
+      gravador = null; encerrar(); $('estado').textContent = 'Salvando...'; $('gravar').disabled = $('pausar').disabled = true;
+      await fila; if (aoVivo) await pc.vivoParar(); if (salvar) await pc.fecharArquivo(false).catch(x => { erro = erro || x; });
+      vivo = false; tela(false); await pc.estado(false);
+      const nomeado = aoVivo ? 'A live' : 'A gravação', onde = salvar ? ` O que foi gravado até ali está em ${caminho}` : '';
+      aviso(erro ? `${nomeado} parou com problema. ${explicar(erro)}${onde}` : (aoVivo ? 'Live encerrada. ' : '') + (salvar ? `Salvo em ${caminho} (${(bytes / 1e6).toFixed(1)} MB)` : ''));
+      if (fecharDepois) pc.fechar();
+    };
+    r.start(1000);
+    gravador = r; vivo = aoVivo; espera = false; acumulado = 0; inicio = performance.now();
+    tela(true); aviso((extra || (aoVivo ? 'Para encerrar a live, aperte Ctrl+Shift+F7.' : 'Gravando. Para parar, aperte Ctrl+Shift+F7.')).trim());
+    await pc.estado(true, usaTela && !extra && !aoVivo && $('minimizar').checked);
+  } catch (e) {
+    encerrar(); if (aoVivo) await pc.vivoParar(); if (criou) await pc.fecharArquivo(true); vivo = false; tela(false);
+    const m = /(CHAVE|SERVIDOR):(\w+)/.exec(e.message);
+    aviso(m ? `Falta ${m[1] === 'CHAVE' ? 'a chave' : 'o servidor'} de ${NOMES[m[2]]}. Preencha no quadro "Ao vivo".` : explicar(e));
+  }
+  iniciando = false;
+}
+function finalizar() { if (gravador && gravador.state !== 'inactive') gravador.stop(); }
+function tela(on) {
+  document.body.classList.toggle('gravando', on); if (!on && !$('estados').querySelector('.falhou')) $('estados').replaceChildren();
+  $('opcoes').disabled = on; $('gravar').disabled = false; $('pausar').disabled = !on; $('vivo').disabled = on;
+  $('gravar').firstChild.textContent = on ? (vivo ? 'Encerrar a live' : 'Parar e salvar') : 'Gravar'; $('pausar').firstChild.textContent = on && vivo ? 'Tela de espera' : 'Pausar';
+  $('estado').textContent = on ? (vivo ? 'Ao vivo' : 'Gravando') : 'Pronto para gravar';
+  if (!on) document.title = 'Gravador de Tela';
+}
+function pausar() {
+  if (!gravador) return;
+  if (vivo) { // na live não dá para pausar: mostra "Já volto" e corta o som
+    espera = !espera; juntador.postMessage({ espera }); mudo.gain.value = espera ? 0 : 1;
+    $('pausar').firstChild.textContent = espera ? 'Voltar' : 'Tela de espera'; $('estado').textContent = espera ? 'Tela de espera, sem som' : 'Ao vivo';
+    return;
+  }
+  if (gravador.state === 'recording') { gravador.pause(); acumulado += performance.now() - inicio; }
+  else { gravador.resume(); inicio = performance.now(); }
+  const p = gravador.state === 'paused';
+  $('pausar').firstChild.textContent = p ? 'Continuar' : 'Pausar'; $('estado').textContent = p ? 'Pausado' : 'Gravando';
+}
+$('gravar').onclick = () => gravador ? finalizar() : gravar();
+$('pausar').onclick = pausar;
+$('vivo').onclick = () => gravar(true);
+
+/* ---------- plataformas da live ---------- */
+const NOMES = { youtube: 'YouTube', twitch: 'Twitch', facebook: 'Facebook', instagram: 'Instagram', outra: 'Outra (TikTok, Kick...)' };
+const marcadas = () => Object.keys(NOMES).filter(id => $('p_' + id).checked);
+async function montarPlataformas() {
+  const info = await pc.plataformas(); let ligadas = [];
+  try { ligadas = JSON.parse(localStorage.plataformas || '[]'); } catch {}
+  for (const [id, nome] of Object.entries(NOMES)) {
+    const d = document.createElement('div'); d.className = 'plataforma';
+    d.innerHTML = `<label class="liga"><input type="checkbox" id="p_${id}"> ${nome}</label><div>
+      <label class="campo">Servidor <input type="text" spellcheck="false" placeholder="rtmps://..."></label>
+      <label class="campo">Chave de transmissão <input type="password" autocomplete="off"></label>
+      ${id === 'outra' ? '' : '<button style="margin-top:8px">Abrir a página da chave</button>'}</div>`;
+    const caixa = d.querySelector('[type=checkbox]'), corpo = d.lastElementChild, url = d.querySelector('[type=text]'), chave = d.querySelector('[type=password]');
+    const dica = t => { chave.placeholder = t ? 'Chave salva' : 'Cole a chave aqui'; };
+    caixa.checked = ligadas.includes(id); corpo.hidden = !caixa.checked; url.value = info[id].url; dica(info[id].temChave);
+    caixa.onchange = () => {
+      corpo.hidden = !caixa.checked; localStorage.plataformas = JSON.stringify(marcadas());
+      if (id === 'instagram' && caixa.checked) { $('formato').value = 'pe'; $('formato').onchange(); }
+    };
+    url.onchange = () => pc.salvarPlataforma(id, { url: url.value });
+    chave.onchange = async () => {
+      if (!chave.value.trim()) return;
+      try { dica(await pc.salvarPlataforma(id, { chave: chave.value })); chave.value = ''; } catch { aviso('Não consegui salvar a chave.'); }
+    };
+    if (id !== 'outra') d.querySelector('button').onclick = () => pc.paginaDaChave(id);
+    $('plataformas').append(d);
+  }
+}
+$('formato').onchange = () => { $('opCortar').hidden = $('formato').value !== 'pe'; };
+pc.aoVivo(m => {
+  let d = document.getElementById('e_' + m.id);
+  if (!d) { d = document.createElement('div'); d.id = 'e_' + m.id; d.append(document.createElement('i'), document.createElement('span')); $('estados').append(d); }
+  d.className = m.estado; d.lastChild.textContent = NOMES[m.id].split(' ')[0] + ': ' + m.texto;
+});
+pc.aoAgir(a => {
+  if (a === 'gravar') $('gravar').click();
+  else if (a === 'pausar') pausar();
+  else if (a === 'salvar-e-fechar') { fecharDepois = true; gravador ? finalizar() : pc.fechar(); }
+  else mudarModo(a);
+});
+
+const amostras = new Float32Array(1024);
+setInterval(() => {
+  if (gravador) {
+    const s = Math.floor((acumulado + (gravador.state === 'recording' ? performance.now() - inicio : 0)) / 1000);
+    const t = [s / 3600, s / 60 % 60, s % 60].map(n => String(Math.floor(n)).padStart(2, '0')).join(':');
+    $('tempo').textContent = t; document.title = (vivo ? 'Ao vivo ' : gravador.state === 'paused' ? 'Pausado ' : 'Gravando ') + t;
+  }
+  let pico = 0;
+  if (mic) { analisador.getFloatTimeDomainData(amostras); for (const v of amostras) pico = Math.max(pico, Math.abs(v)); }
+  $('nivel').value = pico;
+}, 200);
+
+(async () => {
+  const i = await pc.inicio();
+  $('nomePasta').textContent = i.pasta; arquivos.imagem = i.imagem; arquivos.video = i.video;
+  if (i.ocupadas.length) aviso('Atalho já usado por outro programa: ' + i.ocupadas.join(', '));
+  await montarPlataformas(); $('formato').onchange();
+  await listarFontes(); mostrar();
+})();

@@ -1,1 +1,60 @@
-# gravador-de-tela
+# Gravador de Tela
+
+Programa para Windows 10 e 11 (64 bits) que grava a tela, o som do PC, o microfone e a câmera, e também transmite ao vivo.
+
+## Baixar
+
+**[Baixar o instalador (3 MB)](https://github.com/mateushenriquecantuaria-web/gravador-de-tela/raw/main/instalador/Instalar-Gravador-de-Tela.exe)**
+
+O instalador baixa cerca de 280 MB de componentes. Se aparecer "O Windows protegeu o computador", clique em **Mais informações > Executar assim mesmo**: o programa não tem assinatura digital.
+
+## O que faz
+
+- Grava a tela inteira ou uma janela, em 720p, 1080p ou 1440p, a 30 ou 60 fps.
+- Troca o fundo da câmera por desfoque, cor, imagem ou vídeo, com IA ou pano verde.
+- Transmite para YouTube, Twitch, Facebook, Instagram e outros servidores RTMP, em mais de um ao mesmo tempo.
+- Salva os vídeos em `Vídeos\Gravador de Tela`.
+
+## Atalhos
+
+| Atalho | O que faz |
+|---|---|
+| Ctrl+Shift+F7 | Gravar / parar e salvar / encerrar a live |
+| Ctrl+Shift+F8 | Pausar / tela de espera na live |
+| Ctrl+Shift+F9 | Desligar a câmera |
+| Ctrl+Shift+F10 | Câmera normal |
+| Ctrl+Shift+F11 | Câmera com fundo |
+
+## Chave de transmissão
+
+Quem tem a sua chave pode transmitir no seu canal. O programa guarda a chave cifrada no seu PC. Nunca coloque chaves neste repositório.
+
+## Para desenvolver
+
+Precisa de Node.js 22 ou mais novo. Para gerar o instalador, precisa também do NSIS.
+
+```bash
+npm install
+```
+
+```bash
+npm start
+```
+
+```bash
+npm run instalador
+```
+
+Fora do programa instalado, as lives usam o `ffmpeg` que estiver no PATH.
+
+| Arquivo | Função |
+|---|---|
+| `app/main.js` | Janela, atalhos, captura e gravação no disco |
+| `app/app.js` | Interface e controle da gravação |
+| `app/camera.js` | Recorte da pessoa e troca do fundo |
+| `app/juntar.js` | Junta a tela e a câmera |
+| `app/aovivo.js` | Envio para as plataformas |
+
+## Componentes de terceiros
+
+[Electron](https://www.electronjs.org/), [MediaPipe](https://github.com/google-ai-edge/mediapipe) (Apache 2.0) e [FFmpeg](https://ffmpeg.org/) (GPL, baixado pelo instalador da [distribuição do Gyan](https://github.com/GyanD/codexffmpeg)).
