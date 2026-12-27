@@ -17,7 +17,7 @@ onmessage = ({ data: o }) => {
   let pronto = null, estadoPronto = '', recorte = null, leveFalhou = false, inicio = 0, chegaram = 0, leves = 0, montados = 0;
   mostrarCam = !!o.cam && o.comCamera; espera = !!o.espera;
   // "Só o jogo": a imagem sai com um pequeno atraso, para dar tempo de esconder o Alt+Tab antes de ele aparecer.
-  let atraso = o.atraso || 0, emFila = [], segurar = 0, aAvisar = 0;
+  const folga = 1050 / o.fps; let atraso = o.atraso || 0, emFila = [], segurar = 0, aAvisar = 0;
   esperar = (v, novo = atraso) => {
     if (novo !== atraso) { atraso = novo; if (!atraso) { segurar = 0; soltarFila(); } }
     if (v) { segurar = 0; soltarFila(); } else if (espera) { aAvisar = 3; if (atraso) { soltarFila(); segurar = performance.now() + 250; } } // o Alt+Tab ainda está sumindo da tela
@@ -27,7 +27,9 @@ onmessage = ({ data: o }) => {
   const usar = f => { if (tela) tela.close(); tela = f; novaTela = true; };
   function avancar() {
     const agora = performance.now();
-    while (emFila.length && (agora - emFila[0].t >= atraso || emFila.length > 12)) { usar(emFila.shift().f); if (segurar && agora > segurar) segurar = 0; }
+    // Uma imagem por quadro do vídeo. A folga de um quadro para cada lado absorve a diferença de compasso entre o jogo e o vídeo.
+    while (emFila.length > 1 && (agora - emFila[0].t > atraso + folga || emFila.length > 12)) emFila.shift().f.close();
+    if (emFila.length && agora - emFila[0].t >= atraso - folga) { usar(emFila.shift().f); if (segurar && agora > segurar) segurar = 0; }
     if (segurar && agora > segurar + 1200) segurar = 0; // tela parada não manda imagem nova
   }
   // Canto e tamanho da câmera podem mudar no meio da gravação.
@@ -178,18 +180,24 @@ onmessage = ({ data: o }) => {
   let leitor = null;
   // A captura tem poucas vagas para imagens. Se a fila do atraso segurasse as originais, ela pararia de mandar novas:
   // por isso guarda uma cópia e devolve a vaga na hora.
-  const livres = [];
+  let livre = null, ultima = null;
+  // A captura também repete imagens iguais. Elas tomariam na fila o lugar das novas.
+  function repetida(b) {
+    if (!ultima || ultima.byteLength !== b.byteLength) return false;
+    const n = b.byteLength >> 2, x = new Uint32Array(b, 0, n), y = new Uint32Array(ultima, 0, n); for (let i = 0; i < n; i++) if (x[i] !== y[i]) return false; return true;
+  }
   async function copiar(f) {
     try {
       if (!FORMATOS.includes(f.format)) throw 0;
-      const n = f.allocationSize(); let b = livres.pop(); if (b?.byteLength !== n) b = new ArrayBuffer(n);
-      const layout = await f.copyTo(b), c = new VideoFrame(b, { format: f.format, codedWidth: f.visibleRect.width, codedHeight: f.visibleRect.height, displayWidth: f.displayWidth, displayHeight: f.displayHeight, layout, colorSpace: f.colorSpace.toJSON(), timestamp: f.timestamp });
-      if (livres.length < 2) livres.push(b); return c;
+      const n = f.allocationSize(); let b = livre; livre = null; if (b?.byteLength !== n) b = new ArrayBuffer(n);
+      const layout = await f.copyTo(b); if (repetida(b)) { livre = b; return null; }
+      const c = new VideoFrame(b, { format: f.format, codedWidth: f.visibleRect.width, codedHeight: f.visibleRect.height, displayWidth: f.displayWidth, displayHeight: f.displayHeight, layout, colorSpace: f.colorSpace.toJSON(), timestamp: f.timestamp });
+      livre = ultima; ultima = b; return c;
     } catch { return null; } finally { f.close(); }
   }
-  const lerTela = s => { let meu; ler(s, async f => { if (leitor !== meu) return f.close(); if (inicio) chegaram++;
-    const t = performance.now(); if (!atraso || !tela) return usar(f); if (t < segurar) return f.close();
-    const c = await copiar(f); if (!c) return; if (leitor !== meu || !atraso) return c.close(); emFila.push({ f: c, t }); }, r => { leitor = meu = r; }).catch(() => {}); };
+  const lerTela = s => { let meu; ler(s, async f => { if (leitor !== meu) return f.close();
+    const t = performance.now(); if (!atraso || !tela) { if (inicio) chegaram++; return usar(f); } if (t < segurar) { ultima = null; return f.close(); }
+    const c = await copiar(f); if (!c) return; if (inicio) chegaram++; if (leitor !== meu || !atraso) return c.close(); emFila.push({ f: c, t }); }, r => { leitor = meu = r; }).catch(() => {}); };
   if (o.tela) lerTela(o.tela);
   trocarTela = s => { soltarFila(); leitor?.cancel().catch(() => {}); leveFalhou = false; lerTela(s); };
   if (o.cam) ler(o.cam, f => { if (cam) cam.close(); cam = f; novaCam = camMudou = true; });

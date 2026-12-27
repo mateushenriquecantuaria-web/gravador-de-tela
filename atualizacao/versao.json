@@ -1,12 +1,10 @@
 {
-  "versao": "2.4.0",
+  "versao": "2.4.1",
   "motor": "45.8.2",
-  "arquivo": "app-2.4.0.asar.gz",
-  "tamanho": 4864566,
-  "sha256": "5ac62e62dddf352465c92e3833e38b8546be08cda1e904d959afacb30001207e",
+  "arquivo": "app-2.4.1.asar.gz",
+  "tamanho": 4865130,
+  "sha256": "216f73337bf7cd4dab6c6e269b64714fdbf86cc55d501fb08a34920deafcaacf",
   "novidades": [
-    "Vigia do som do PC: religa sozinho se ele cair ou se você trocar de fone",
-    "Avisa por cima do jogo quando a gravação está sem som",
-    "Confere o som no fim e mostra o resultado em Ajustes, Som"
+    "Imagem mais lisa: o vídeo não pula mais imagens do jogo por falta de compasso"
   ]
 }

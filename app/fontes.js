@@ -102,7 +102,7 @@ function mostrarFonte() {
 pc.ouvir('frente', f => { const antes = frente; frente = f; if (!antes) listarFontes(); conferirEspera(); });
 // A troca de programa é percebida em centésimos de segundo. O atraso, em milésimos, esconde esse intervalo.
 let atrasoSom = null;
-const atrasoDa = f => f?.id === 'jogo' ? 130 : 0;
+const atrasoDa = f => !f || eAparelho(f.id) ? 0 : f.id === 'jogo' ? 150 : 60; // na tela comum, só o bastante para acertar o compasso
 function acertarAtraso() { juntador?.postMessage({ atraso: atrasoDa(atual) }); if (atrasoSom) atrasoSom.delayTime.value = atrasoDa(atual) / 1000; }
 // Na gravação comum, o que acontece fora do jogo nem entra no vídeo.
 function sairDoAr() { foraDoAr = true; acertarPausa(); toast('Fora do jogo: a gravação espera ele voltar', 'amarelo'); }
@@ -160,7 +160,9 @@ async function capturar(fps, altura, comSom) {
     await abrirPlaca(); if (!placa) throw new Error('a placa de captura não respondeu.');
     const video = placa.faixa.clone(); return { id, video, som: null, semSom: comSom && !placa.som, parar: () => video.stop() };
   }
-  const pedir = audio => navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: fps, max: fps }, height: { max: altura }, width: { max: Math.round(altura * 32 / 9) } }, audio });
+  // Olhar a tela no mesmo ritmo do jogo faz perder imagens por falta de compasso: olha mais vezes que o vídeo precisa.
+  const vezes = fps < 60 ? fps * 1.5 : fps;
+  const pedir = audio => navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: vezes, max: vezes }, height: { max: altura }, width: { max: Math.round(altura * 32 / 9) } }, audio });
   const falhou = () => { throw new Error('não consegui gravar essa tela ou janela. Escolha de novo na lista.'); };
   await pc.usarFonte(idCaptura(), comSom);
   const t = await pedir(comSom ? SOM_PC : false).catch(async () => {
