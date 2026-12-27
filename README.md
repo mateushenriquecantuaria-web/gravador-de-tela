@@ -15,7 +15,7 @@ O instalador baixa cerca de 280 MB de componentes. Se aparecer "O Windows proteg
 - Troca o fundo da câmera por desfoque, cor, imagem ou vídeo, com IA ou pano verde.
 - Transmite para YouTube, Twitch, Facebook, Instagram e outros servidores RTMP, em mais de um ao mesmo tempo.
 - Grava em qualidade Normal, Alta ou Máxima, sem limite de tamanho ou duração, e mostra quanto cabe no disco.
-- Mostra o chat do YouTube, da Twitch ou do Kick por cima do jogo (em janela ou tela cheia sem borda).
+- Mostra o chat do YouTube, da Twitch ou do Kick translúcido, por cima do jogo (em janela ou tela cheia sem borda). Quem assiste não vê: o programa confere isso antes de abrir.
 - Testa o microfone (grava 5 segundos e toca de volta) e confere se o som do PC está em estéreo.
 - Salva os vídeos em `Vídeos\Gravador de Tela`.
 
@@ -23,6 +23,9 @@ O instalador baixa cerca de 280 MB de componentes. Se aparecer "O Windows proteg
 
 | Atalho | O que faz |
 |---|---|
+| Ctrl+Shift+F1 | Ligar / silenciar o som do jogo |
+| Ctrl+Shift+F2 | Ligar / desligar a câmera |
+| Ctrl+Shift+F3 | Mudar a câmera de canto |
 | Ctrl+Shift+F4 | Ver se está gravando |
 | Ctrl+Shift+F5 | Mostrar / esconder o chat |
 | Ctrl+Shift+F6 | Ligar / silenciar o microfone |
@@ -32,7 +35,7 @@ O instalador baixa cerca de 280 MB de componentes. Se aparecer "O Windows proteg
 | Ctrl+Shift+F10 | Câmera normal |
 | Ctrl+Shift+F11 | Câmera com fundo |
 
-Dá para trocar os atalhos no programa e usar botões do controle (segurados por meio segundo).
+Dá para trocar os comandos por uma tecla só ou por outra combinação, e usar o controle. Letra ou número sozinho só funciona durante a gravação ou live.
 
 ## Chave de transmissão
 

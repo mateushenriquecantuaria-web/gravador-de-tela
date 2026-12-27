@@ -56,7 +56,7 @@ function iniciar() {
   janela.loadURL('app://gravador/index.html');
   janela.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   janela.webContents.on('will-navigate', e => e.preventDefault());
-  janela.webContents.on('render-process-gone', () => { aovivo.pararTudo(); if (arquivo) arquivo.fluxo.end(); arquivo = null; gravando = false; janela.reload(); });
+  janela.webContents.on('render-process-gone', () => { aovivo.pararTudo(); if (arquivo) arquivo.fluxo.end(); arquivo = null; gravando = false; jogo.gravando(false); janela.reload(); });
   janela.on('minimize', () => janela.webContents.send('previa', false));
   for (const e of ['restore', 'show']) janela.on(e, () => janela.webContents.send('previa', true));
   janela.on('close', e => {
@@ -120,7 +120,7 @@ ipcMain.handle('fechar-arquivo', async (_, apagar) => {
   if (apagar) fs.rmSync(caminho, { force: true }); // só o arquivo vazio que acabou de ser criado
 });
 ipcMain.handle('estado', (_, on, minimizar) => {
-  gravando = on;
+  gravando = on; jogo.gravando(on);
   if (bloqueio !== null) { powerSaveBlocker.stop(bloqueio); bloqueio = null; }
   if (on) bloqueio = powerSaveBlocker.start('prevent-app-suspension');
   // Durante a gravação, o Windows atende o gravador antes dos programas comuns.

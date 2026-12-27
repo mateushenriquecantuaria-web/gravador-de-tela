@@ -1,11 +1,12 @@
 // Worker que monta o vídeo final: tela + câmera, deitado ou em pé.
 // Caminho leve: cola a câmera direto nos dados da tela, usando só o processador.
 // Assim a gravação não disputa a placa de vídeo com o jogo.
-let mostrarCam = false, espera = false, relatar = null;
+let mostrarCam = false, espera = false, relatar = null, mudarLugar = null;
 onmessage = ({ data: o }) => {
   if (!o.saida) {
     if ('mostrarCam' in o) mostrarCam = o.mostrarCam;
     if ('espera' in o) espera = o.espera;
+    if (o.lugar && mudarLugar) mudarLugar(o.lugar);
     if (o.relatorio && relatar) relatar();
     return;
   }
@@ -13,6 +14,8 @@ onmessage = ({ data: o }) => {
   let L = 0, A = 0, canvas = null, g = null, tela = null, cam = null, novaTela = false, novaCam = false;
   let pronto = null, estadoPronto = '', recorte = null, leveFalhou = false, inicio = 0, chegaram = 0, leves = 0, montados = 0;
   mostrarCam = !!o.cam && o.comCamera;
+  // Canto e tamanho da câmera podem mudar no meio da gravação.
+  mudarLugar = l => { Object.assign(o, l); recorte = null; estadoPronto = ''; };
 
   function definirTamanho() {
     const f = o.tela ? tela : cam;

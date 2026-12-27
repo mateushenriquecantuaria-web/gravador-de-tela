@@ -85,9 +85,10 @@ meter{width:100%;height:10px}
     <label class="campo">Link da live (YouTube, Twitch ou Kick) <input type="text" id="linkChat" spellcheck="false" placeholder="Cole o link aqui"></label>
     <div class="dupla">
       <label class="campo">Lado da tela <select id="ladoChat"><option value="e">Esquerda</option><option value="d">Direita</option></select></label>
-      <label class="campo">Transparência <select id="opacidadeChat"><option value="1">Nenhuma</option><option value="0.8" selected>Pouca</option><option value="0.55">Muita</option></select></label>
+      <label class="campo">Transparência do fundo <select id="fundoChat"><option value="0.25">Pouca</option><option value="0.6" selected>Média</option><option value="0.85">Muita</option><option value="1">Só as letras</option></select></label>
     </div>
-    <label class="liga"><input type="checkbox" id="chatNoVideo"> Mostrar o chat no vídeo também</label>
+    <label class="campo">Aparência <select id="estiloChat"><option value="letras">Translúcido (só as mensagens)</option><option value="pagina">Página normal do site</option></select></label>
+    <label class="liga"><input type="checkbox" id="chatNoVideo"> Quem assiste também vê o chat</label>
     <button id="testarChat" style="margin-top:8px">Ver o chat agora</button>
     <small id="estadoChat" role="status" style="margin-top:4px"></small>
   </div>
@@ -150,13 +151,13 @@ meter{width:100%;height:10px}
     <label class="liga"><input type="checkbox" id="vivoGravar" checked> Salvar a live no PC também</label>
   </div>
   <div class="cartao">
-    <h2>Atalhos durante o jogo</h2>
-    <small style="margin:4px 0 6px">Clique em um atalho para trocar. Esc cancela e Backspace apaga.</small>
+    <h2>Comandos durante o jogo</h2>
+    <small style="margin:4px 0 6px">Clique em um comando e aperte uma tecla só ou uma combinação. Esc cancela e Backspace apaga. Letra ou número sozinho só funciona durante a gravação ou live, e nessa hora não chega ao jogo nem a outros programas.</small>
     <label class="liga" style="margin-bottom:6px"><input type="checkbox" id="usaControle"> Usar também o controle</label>
     <small id="estadoControle" style="margin-bottom:6px" hidden></small>
     <div id="tabelaAtalhos"></div>
     <small id="atalhosOcupados" role="status" style="color:#ff8f91"></small>
-    <button id="atalhosPadrao" style="margin-top:4px">Voltar aos atalhos originais</button>
+    <button id="atalhosPadrao" style="margin-top:4px">Voltar aos comandos originais</button>
     <label class="liga"><input type="checkbox" id="avisosTela" checked> Mostrar avisos por cima do jogo</label>
   </div>
   <div class="cartao">
