@@ -17,6 +17,7 @@ O instalador baixa cerca de 280 MB de componentes. Se aparecer "O Windows proteg
 - **Fontes em tempo real:** a lista mostra o que abre e fecha, e dá para trocar a imagem no meio da live. Se a janela transmitida fechar, aparece "Já volto" até ela abrir de novo.
 - **Só o jogo:** mostra a tela só enquanto o jogo está na frente. Na live, fora do jogo aparece "Já volto"; na gravação, esse trecho fica de fora do vídeo.
 - **Escolha com miniaturas:** o painel da imagem mostra na hora o que abriu e fechou, também durante a live. Jogo e programa minimizados continuam na lista.
+- **Atualização pelo programa:** avisa quando há versão nova, baixa deste repositório, confere e troca. Se a nova não abrir, volta para a anterior.
 - **Para o YouTube:** cria uma cópia em 1440p do vídeo gravado, sem mexer no original.
 - Lista os vídeos gravados, com miniatura e duração, e recupera gravações interrompidas.
 - **Modo leve** para vídeo integrado (Ryzen G/GT, Intel): 30 fps e câmera tratada em tamanho menor, para sobrar mais placa de vídeo para o jogo. Liga sozinho na primeira vez, se o programa reconhecer a placa.
@@ -86,6 +87,8 @@ Fora do programa instalado, as lives usam o `ffmpeg` que estiver no PATH.
 | `app/automatico.js` | Modo Automático: reconhece o PC e o jogo e coordena a gravação |
 | `app/perfil.js` | Regras que escolhem a resolução e aprendem com cada jogo |
 | `app/sistema.js` | Lê do Windows o programa na frente, o uso da placa e a memória |
+
+Para publicar uma versão: mude o número, rode `npm run instalador` e depois `npm run publicar -- "novidade"`. O programa lê a pasta `atualizacao/` do `main`.
 
 ## Componentes de terceiros
 

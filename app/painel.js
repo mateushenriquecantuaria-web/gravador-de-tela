@@ -175,3 +175,20 @@ async function gravarDireto(plano, nome) {
   return true;
 }
 pc.ouvir('direto-caiu', () => gravador?.cair?.());
+
+/* ---------- atualização ---------- */
+async function procurarNova() {
+  $('procurarNova').disabled = true; $('versaoTexto').textContent = 'Procurando...';
+  const r = await pc.procurarAtualizacao(), n = r.nova; $('procurarNova').disabled = false;
+  $('versaoTexto').textContent = r.erro || (!n ? `Você está na versão mais nova: ${r.versao}.` : n.completo ? `A versão ${n.versao} precisa do instalador completo, que está no GitHub do programa.` : `Versão ${n.versao} disponível (${tamanhoDe(n.tamanho)}). Você está na ${r.versao}.`);
+  $('novidades').replaceChildren(...(n?.novidades || []).map(t => criar('li', t)));
+  $('atualizarJa').hidden = $('temNova').hidden = !n; $('atualizarJa').hidden ||= n.completo; if (n) $('temNova').textContent = `Nova versão ${n.versao}`;
+}
+$('procurarNova').onclick = procurarNova; $('temNova').onclick = () => { abrirVista('ajustesVista'); abrirPagina('pgVersao'); };
+$('atualizarJa').onclick = async () => {
+  $('atualizarJa').disabled = $('procurarNova').disabled = true; $('baixado').hidden = false; $('baixado').value = 0;
+  const e = await pc.instalarAtualizacao(); if (!e) return;
+  $('versaoTexto').textContent = e; $('baixado').hidden = true; $('atualizarJa').disabled = $('procurarNova').disabled = false;
+};
+pc.ouvir('atualizacao', m => { $('baixado').value = m.pct; $('versaoTexto').textContent = m.pct < 100 ? `Baixando: ${m.pct}%` : 'Pronto. O programa vai fechar e abrir de novo.'; });
+setTimeout(procurarNova, 4000);

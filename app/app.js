@@ -1,7 +1,7 @@
 const $ = id => document.getElementById(id);
 let mic = null, camReal = null, ctx = null, fonteMic = null, ganhoMic, ganhoPc, analisador, analisadorPc;
 let modo = 'desligada', pegando = false, trocando = Promise.resolve();
-let gravador = null, iniciando = false, juntador = null, limpar = [], inicio = 0, acumulado = 0, fecharDepois = false, vivo = false, espera = false, mudo = null, picoMic = 0, semMicOk = false, pausaManual = false, foraDoAr = false, gravouAlgo = true, micMudo = false, ficouMudo = false;
+let gravador = null, iniciando = false, juntador = null, limpar = [], inicio = 0, acumulado = 0, fecharDepois = false, vivo = false, espera = false, mudo = null, picoMic = 0, semMicOk = false, pausaManual = false, fpsAtual = 30, foraDoAr = false, gravouAlgo = true, micMudo = false, ficouMudo = false;
 
 const aviso = t => $('aviso').textContent = t;
 const parar = s => s && s.getTracks().forEach(t => t.stop());
@@ -47,10 +47,11 @@ motor.onmessage = ({ data: d }) => {
   if (d.fps) $('fpsCam').textContent = modo === 'desligada' ? '' : d.fps + ' fps';
   if (d.erro) mudarModo('desligada').then(() => aviso('A câmera foi desligada. Erro: ' + d.erro));
 };
-const previa = new MediaStream([camSaida]);
-$('cam').srcObject = previa;
-// Janela minimizada não desenha a prévia: sobra placa de vídeo para o jogo.
-pc.aoMudarPrevia(v => { $('cam').srcObject = v ? previa : null; });
+const previa = new MediaStream([camSaida]); let janelaAberta = true;
+// Janela minimizada, ou atrás do jogo durante a gravação ou a live, não desenha a prévia: sobra placa de vídeo para o jogo.
+function acertarPrevia() { const s = janelaAberta && (!gravador || document.hasFocus()) ? previa : null; if ($('cam').srcObject !== s) $('cam').srcObject = s; }
+acertarPrevia(); pc.aoMudarPrevia(v => { janelaAberta = v; acertarPrevia(); });
+for (const e of ['focus', 'blur']) addEventListener(e, () => acertarPrevia());
 function ajustes() {
   return { recorte: $('recorte').value, fundo: $('fundo').value, desfoque: +$('desfoque').value, corFundo: $('corFundo').value, corPano: $('corPano').value, tolerancia: +$('tolerancia').value, suavidade: +$('suavidade').value };
 }
@@ -266,7 +267,7 @@ function juntar(faixaTela, faixaCam, extra = {}) {
   const w = new Worker('juntar.js'), saida = new MediaStreamTrackGenerator({ kind: 'video' });
   const ler = f => new MediaStreamTrackProcessor({ track: f, maxBufferSize: 1 }).readable;
   const tela = faixaTela ? ler(faixaTela) : null, cam = faixaCam ? ler(faixaCam) : null;
-  w.postMessage({ tela, cam, comCamera: modo !== 'desligada', cortar: $('cortar').checked, ...extra, saida: saida.writable, fps: +$('fps').value, canto: $('canto').value, tamanho: +$('tamanho').value, redonda: $('redonda').checked }, [saida.writable, ...(tela ? [tela] : []), ...(cam ? [cam] : [])]);
+  w.postMessage({ tela, cam, comCamera: modo !== 'desligada', cortar: $('cortar').checked, saida: saida.writable, fps: +$('fps').value, canto: $('canto').value, tamanho: +$('tamanho').value, redonda: $('redonda').checked, ...extra }, [saida.writable, ...(tela ? [tela] : []), ...(cam ? [cam] : [])]);
   w.temCam = !!cam; juntador = w; w.addEventListener('message', e => { if (e.data.aberta) voltouAoAr(); });
   limpar.push(() => { w.terminate(); saida.stop(); juntador = null; });
   return saida;
@@ -305,14 +306,14 @@ async function gravar(aoVivo = false, peloAtalho = false) {
     if (aoVivo && !ids.length) throw { name: '', message: 'marque pelo menos uma plataforma em Ajustes, Ao vivo.' };
     const salvar = !aoVivo || $('vivoGravar').checked;
     if (usaTela && !$('semFonte').hidden) throw { name: '', message: $('semFonte').textContent };
-    const daTela = usaTela && !eAparelho($('fonte').value), plano = daTela && !aoVivo ? await pc.plano() : null, d = new Date(), z = n => String(n).padStart(2, '0');
+    const daTela = usaTela && !eAparelho($('fonte').value), plano = daTela ? await pc.plano() : null, d = new Date(), z = n => String(n).padStart(2, '0');
     const base = `gravacao_${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}_${z(d.getHours())}-${z(d.getMinutes())}-${z(d.getSeconds())}`;
     if (plano?.ramLivre < 1.2e9) toast('Pouca memória RAM livre. Feche o navegador.', 'amarelo');
-    if (plano?.direto && querDireto()) { if (await gravarDireto(plano, base + '.mp4')) { iniciando = false; return; } encerrar(); }
+    if (!aoVivo && plano?.direto && querDireto()) { if (await gravarDireto(plano, base + '.mp4')) { iniciando = false; return; } encerrar(); }
     motor.postMessage({ alivio: 0, soltarIA: true }); await conferirCamera();
-    const fps = plano?.fps || +$('fps').value, altura = aoVivo ? Math.min(1080, +$('altura').value) : plano?.altura || +$('altura').value;
+    const fps = plano?.fps || +$('fps').value, altura = Math.min(aoVivo ? 1080 : 1e4, plano?.altura || +$('altura').value); fpsAtual = fps;
     // Live tem tamanho fixo; em pé, a altura escolhida vira a largura.
-    const largo = altura * 16 / 9, fixo = aoVivo ? { vivo: true, fps, largura: emPe ? altura : largo, altura: emPe ? largo : altura } : null;
+    const largo = Math.round(altura * 8 / 9) * 2, fixo = aoVivo ? { vivo: true, fps, largura: emPe ? altura : largo, altura: emPe ? largo : altura } : null;
     let video, somPc = null, extra = '';
     if (usaTela) {
       const f = await comecarFonte(fps, altura, $('usaSom').checked);
@@ -338,7 +339,7 @@ async function gravar(aoVivo = false, peloAtalho = false) {
     const mimeType = formato(faixas.length > 1), nome = `${base}.${mimeType.includes('mp4') ? 'mp4' : 'webm'}`;
     if (aoVivo && !mimeType.includes('mp4')) throw new Error('este PC não consegue comprimir o vídeo no formato das lives (H.264).');
     const r = new MediaRecorder(new MediaStream(faixas), { mimeType, audioBitsPerSecond: 160000,
-      videoBitsPerSecond: aoVivo ? { 720: 3e6, 900: 3.8e6, 1080: 4.5e6 }[altura] * (fps === 60 ? 4 / 3 : 1) : taxa(),
+      videoBitsPerSecond: aoVivo ? Math.round(altura / 720 * 3e6 * (fps === 60 ? 4 / 3 : 1)) : taxa(),
       ...(aoVivo ? { videoKeyFrameIntervalDuration: 2000 } : {}) });
     if (aoVivo) { $('estados').replaceChildren(); await pc.vivoComecar(ids); }
     const caminho = salvar ? await pc.criarArquivo(nome, fps) : ''; criou = salvar;
@@ -381,7 +382,7 @@ async function gravar(aoVivo = false, peloAtalho = false) {
 }
 function finalizar() { if (gravador && gravador.state !== 'inactive') gravador.stop(); }
 function tela(on) {
-  document.body.classList.toggle('gravando', on); document.body.classList.toggle('vivo', on && vivo); $('fonte').disabled = on && !atual; $('usaTela').disabled = $('usaSom').disabled = on; if (!on && !$('estados').querySelector('.falhou')) $('estados').replaceChildren();
+  acertarPrevia(); document.body.classList.toggle('gravando', on); document.body.classList.toggle('vivo', on && vivo); $('fonte').disabled = on && !atual; $('usaTela').disabled = $('usaSom').disabled = on; if (!on && !$('estados').querySelector('.falhou')) $('estados').replaceChildren();
   $('opcoes').disabled = on; $('gravar').disabled = false; $('pausar').disabled = !on; $('vivo').disabled = on;
   $('gravar').firstChild.textContent = on ? (vivo ? 'Encerrar a live' : 'Parar e salvar') : 'Gravar'; $('pausar').firstChild.textContent = on && vivo ? 'Tela de espera' : 'Pausar';
   $('estado').textContent = on ? (vivo ? 'Ao vivo' : 'Gravando') : 'Pronto para gravar';
@@ -456,14 +457,15 @@ setInterval(() => {
   let pico = 0;
   if (mic) { analisador.getFloatTimeDomainData(amostras); for (const v of amostras) pico = Math.max(pico, Math.abs(v)); }
   if (gravador) picoMic = Math.max(picoMic, pico);
-  $('nivel').value = pico; let picoPc = 0;
-  if (gravador || placa) { if (analisadorPc) { analisadorPc.getFloatTimeDomainData(amostras); for (const v of amostras) picoPc = Math.max(picoPc, Math.abs(v)); } if (juntador && gravador && !gravador.cair && ++vezMedida % 20 === 0) medir().then(m => { if (m) pc.antigoMedida(m.fps / +($('fps').value)); }); }
-  $('nivelPc').value = picoPc;
+  const olhando = !gravador || document.hasFocus(); if (olhando) $('nivel').value = pico; let picoPc = 0;
+  if (gravador || placa) { if (analisadorPc) { analisadorPc.getFloatTimeDomainData(amostras); for (const v of amostras) picoPc = Math.max(picoPc, Math.abs(v)); } if (juntador && gravador && !gravador.cair && ++vezMedida % 20 === 0) medir().then(m => { if (m) pc.antigoMedida(m.fps / fpsAtual); }); }
+  if (olhando) $('nivelPc').value = picoPc;
 }, 200);
 
 (async () => {
   if (document.readyState === 'loading') await new Promise(ok => addEventListener('DOMContentLoaded', ok, { once: true })); // espera os outros arquivos do programa
   const i = await pc.inicio();
+  if (i.novidade) { aviso(i.novidade.texto); toast(i.novidade.texto, i.novidade.cor); }
   $('nomePasta').textContent = i.pasta; arquivos.imagem = i.imagem; arquivos.video = i.video;
   await montarPlataformas(); $('formato').onchange();
   await listarFontes(); mostrar(); mostrarEspaco(); tirarFoto();

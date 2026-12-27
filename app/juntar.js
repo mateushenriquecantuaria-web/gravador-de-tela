@@ -13,7 +13,7 @@ onmessage = ({ data: o }) => {
     return;
   }
   const saida = o.saida.getWriter(), emPe = o.largura && o.largura < o.altura;
-  let L = 0, A = 0, canvas = null, g = null, tela = null, cam = null, novaTela = false, novaCam = false;
+  let L = 0, A = 0, canvas = null, g = null, tela = null, cam = null, novaTela = false, novaCam = false, camMudou = false;
   let pronto = null, estadoPronto = '', recorte = null, leveFalhou = false, inicio = 0, chegaram = 0, leves = 0, montados = 0;
   mostrarCam = !!o.cam && o.comCamera; espera = !!o.espera;
   // "Só o jogo": a imagem sai com um pequeno atraso, para dar tempo de esconder o Alt+Tab antes de ele aparecer.
@@ -60,28 +60,38 @@ onmessage = ({ data: o }) => {
     q.save(); q.beginPath(); q.roundRect(0, 0, p.w, p.h, p.raio); q.clip(); encaixar(q, f, 0, 0, p.w, p.h, true); q.restore();
     return { ...p, rgba: q.getImageData(0, 0, p.w, p.h).data };
   }
-  function colarYUV(b, plano, fmt, c, cs) {
+  // Converte a câmera uma vez por imagem nova dela. A tela muda mais vezes e reaproveita o resultado.
+  function converterYUV(c, fmt, cs) {
     const s = c.rgba, [kr, kb] = cs.matrix === 'bt709' ? [.2126, .0722] : [.299, .114], kg = 1 - kr - kb;
     const ey = cs.fullRange ? 1 : 219 / 255, ec = cs.fullRange ? 1 : 224 / 255, oy = cs.fullRange ? 0 : 16;
-    const nv = fmt === 'NV12', py = plano[0], pu = plano[1], pv = nv ? null : plano[2];
-    for (let j = 0; j < c.h; j++) {
-      let d = py.offset + (c.y + j) * py.stride + c.x, i = j * c.w * 4;
-      for (let x = 0; x < c.w; x++, d++, i += 4) {
-        const a = s[i + 3]; if (!a) continue;
-        const y = oy + ey * (kr * s[i] + kg * s[i + 1] + kb * s[i + 2]);
-        b[d] = a === 255 ? y + .5 : b[d] + (y - b[d]) * a / 255 + .5;
-      }
-    }
+    const w2 = c.w / 2, h2 = c.h / 2, y = new Uint8Array(c.w * c.h), a = new Uint8Array(c.w * c.h), u = new Uint8Array(w2 * h2), v = new Uint8Array(w2 * h2), a2 = new Uint8Array(w2 * h2);
+    for (let n = 0, i = 0; n < y.length; n++, i += 4) { a[n] = s[i + 3]; if (a[n]) y[n] = oy + ey * (kr * s[i] + kg * s[i + 1] + kb * s[i + 2]) + .5; }
     const cu = ec * .5 / (1 - kb), cv = ec * .5 / (1 - kr);
-    for (let j = 0; j < c.h; j += 2) for (let x = 0; x < c.w; x += 2) {
-      let r = 0, v = 0, z = 0, a = 0;
-      for (const i of [(j * c.w + x) * 4, (j * c.w + x + 1) * 4, ((j + 1) * c.w + x) * 4, ((j + 1) * c.w + x + 1) * 4]) { const t = s[i + 3]; r += s[i] * t; v += s[i + 1] * t; z += s[i + 2] * t; a += t; }
-      if (!a) continue;
-      r /= a; v /= a; z /= a; a /= 1020;
-      const y = kr * r + kg * v + kb * z, U = 128 + (z - y) * cu, V = 128 + (r - y) * cv, lin = (c.y + j) / 2, col = (c.x + x) / 2;
-      const iu = pu.offset + lin * pu.stride + col * (nv ? 2 : 1), iv = nv ? iu + 1 : pv.offset + lin * pv.stride + col;
-      b[iu] = b[iu] + (U - b[iu]) * a + .5; b[iv] = b[iv] + (V - b[iv]) * a + .5;
+    for (let j = 0, n = 0; j < c.h; j += 2) for (let x = 0; x < c.w; x += 2, n++) {
+      let r = 0, g = 0, z = 0, t = 0;
+      for (const i of [(j * c.w + x) * 4, (j * c.w + x + 1) * 4, ((j + 1) * c.w + x) * 4, ((j + 1) * c.w + x + 1) * 4]) { const q = s[i + 3]; r += s[i] * q; g += s[i + 1] * q; z += s[i + 2] * q; t += q; }
+      if (!t) continue;
+      r /= t; g /= t; z /= t; const l = kr * r + kg * g + kb * z; u[n] = 128 + (z - l) * cu + .5; v[n] = 128 + (r - l) * cv + .5; a2[n] = t / 4;
     }
+    if (fmt !== 'NV12') return [camada(y, a, c.w, c.h, 1), camada(u, a2, w2, h2, 2), camada(v, a2, w2, h2, 2)];
+    const uv = new Uint8Array(c.w * h2), auv = new Uint8Array(c.w * h2);
+    for (let n = 0; n < u.length; n++) { uv[2 * n] = u[n]; uv[2 * n + 1] = v[n]; auv[2 * n] = auv[2 * n + 1] = a2[n]; }
+    return [camada(y, a, c.w, c.h, 1), camada(uv, auv, c.w, h2, 1, 2)];
+  }
+  // Em cada linha, só as pontas arredondadas precisam de conta. O miolo é copiado de uma vez.
+  function camada(cor, a, w, h, dx, dy = dx) {
+    const miolo = new Uint32Array(h * 2);
+    for (let j = 0; j < h; j++) { let i = 0, f = w; while (i < w && a[j * w + i] < 255) i++; while (f > i && a[j * w + f - 1] < 255) f--; miolo[2 * j] = i; miolo[2 * j + 1] = f; }
+    return { cor, a, w, h, dx, dy, miolo };
+  }
+  function colarYUV(b, plano, c) {
+    c.camadas.forEach(({ cor, a, w, h, dx, dy, miolo }, p) => {
+      for (let j = 0; j < h; j++) {
+        const d = plano[p].offset + (c.y / dy + j) * plano[p].stride + c.x / dx, o = j * w, i = miolo[2 * j], f = miolo[2 * j + 1];
+        const misturar = (x, fim) => { for (; x < fim; x++) { const t = a[o + x]; if (t) b[d + x] = b[d + x] + (cor[o + x] - b[d + x]) * t / 255 + .5; } };
+        misturar(0, i); if (f > i) b.set(cor.subarray(o + i, o + f), d + i); misturar(f, w);
+      }
+    });
   }
   function colarRGB(b, plano, fmt, c) {
     const s = c.rgba, bgr = fmt[0] === 'B', p = plano[0];
@@ -91,6 +101,7 @@ onmessage = ({ data: o }) => {
     }
   }
   const FORMATOS = ['I420', 'NV12', 'BGRA', 'BGRX', 'RGBA', 'RGBX'];
+  let pronta = null; // câmera já convertida
   async function montarLeve() {
     const f = tela.clone();
     try {
@@ -98,8 +109,9 @@ onmessage = ({ data: o }) => {
       if (!pronto || pronto.b.length !== n) pronto = { b: new Uint8Array(n) };
       const plano = await f.copyTo(pronto.b), cs = f.colorSpace;
       if (cam && mostrarCam) {
-        const c = prepararCamera(cam);
-        if (f.format === 'I420' || f.format === 'NV12') colarYUV(pronto.b, plano, f.format, c, cs); else colarRGB(pronto.b, plano, f.format, c);
+        const yuv = f.format === 'I420' || f.format === 'NV12', chave = `${f.format}|${cs.matrix}|${cs.fullRange}`;
+        if (camMudou || !recorte || pronta?.chave !== chave) { pronta = prepararCamera(cam); pronta.chave = chave; if (yuv) pronta.camadas = converterYUV(pronta, f.format, cs); camMudou = false; }
+        if (yuv) colarYUV(pronto.b, plano, pronta); else colarRGB(pronto.b, plano, f.format, pronta);
       }
       pronto.init = { format: f.format, codedWidth: f.visibleRect.width, codedHeight: f.visibleRect.height, layout: plano, colorSpace: cs.toJSON() };
       return pronto;
@@ -133,7 +145,9 @@ onmessage = ({ data: o }) => {
     const estado = `${mostrarCam}|${coberta}`, mudou = novaTela || (novaCam && (mostrarCam || !o.tela)) || estado !== estadoPronto;
     const leve = o.tela && !emPe && !coberta && !leveFalhou && FORMATOS.includes(tela.format) && tela.visibleRect.width === L && tela.visibleRect.height === A;
     let f;
-    if (leve) {
+    if (leve && !(cam && mostrarCam)) { // sem câmera por cima, a imagem da tela segue direto para o compressor
+      f = new VideoFrame(tela, { timestamp }); novaTela = novaCam = false; if (pronto) pronto.init = null; if (mudou) { montados++; leves++; }
+    } else if (leve) {
       try {
         if (mudou || !pronto?.init) { novaTela = novaCam = false; await montarLeve(); montados++; leves++; }
         f = new VideoFrame(pronto.b, { ...pronto.init, timestamp });
@@ -168,5 +182,5 @@ onmessage = ({ data: o }) => {
     const t = performance.now(); if (!atraso || !tela) usar(f); else if (t < segurar) f.close(); else emFila.push({ f, t }); }, r => { leitor = meu = r; }).catch(() => {}); };
   if (o.tela) lerTela(o.tela);
   trocarTela = s => { soltarFila(); leitor?.cancel().catch(() => {}); leveFalhou = false; lerTela(s); };
-  if (o.cam) ler(o.cam, f => { if (cam) cam.close(); cam = f; novaCam = true; });
+  if (o.cam) ler(o.cam, f => { if (cam) cam.close(); cam = f; novaCam = camMudou = true; });
 };

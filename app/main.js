@@ -1,7 +1,7 @@
 // Processo principal: janela, atalhos, captura da tela e gravação no disco.
 const { app, BrowserWindow, ipcMain, session, desktopCapturer, dialog, protocol, net, shell, nativeImage, powerSaveBlocker, Menu } = require('electron');
 const path = require('path'), os = require('os'), fs = require('fs'), { pathToFileURL } = require('url');
-const aovivo = require('./aovivo.js'), Ritmo = require('./ritmo.js'), jogo = require('./jogo.js'), automatico = require('./automatico.js');
+const aovivo = require('./aovivo.js'), Ritmo = require('./ritmo.js'), jogo = require('./jogo.js'), automatico = require('./automatico.js'), atualizar = require('./atualizar.js');
 
 app.setAppUserModelId('br.gravador.tela');
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
@@ -71,7 +71,8 @@ function iniciar() {
 
   jogo.preparar({ janela, config, salvar: salvarConfig });
   auto = automatico.preparar({ janela, config, salvar: salvarConfig, pastaVideos });
-  ipcMain.handle('inicio', () => ({ pasta: pastaVideos(), imagem: nomeDe('imagem'), video: nomeDe('video') }));
+  atualizar.preparar({ janela, ocupado: () => gravando || auto.ocupado(), fechar: () => { podeFechar = true; janela.close(); } });
+  ipcMain.handle('inicio', () => ({ novidade: atualizar.abriu(), pasta: pastaVideos(), imagem: nomeDe('imagem'), video: nomeDe('video') }));
 }
 // Telas e janelas em buscas separadas: se a de janelas travar, as telas continuam funcionando.
 function buscar(tipo, foto) {

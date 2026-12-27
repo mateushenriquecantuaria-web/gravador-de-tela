@@ -1,0 +1,11 @@
+{
+  "versao": "2.3.0",
+  "motor": "45.8.2",
+  "arquivo": "app-2.3.0.asar.gz",
+  "tamanho": 4857075,
+  "sha256": "dc67e4031f30962bdd4c5a5872d9d2b147b5e7621b48c66faf240eaba3c09aa9",
+  "novidades": [
+    "Atualização com um clique, pelo próprio programa",
+    "Live mais leve, com a resolução adaptada a cada jogo"
+  ]
+}

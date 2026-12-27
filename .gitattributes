@@ -2,3 +2,4 @@
 *.exe binary
 *.wasm binary
 *.tflite binary
+*.gz binary

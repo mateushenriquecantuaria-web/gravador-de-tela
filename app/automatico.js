@@ -238,7 +238,7 @@ exports.preparar = ({ janela, config, salvar, pastaVideos }) => {
   app.on('before-quit', () => { fila.parar(); });
   const numero = id => +String(id).split(':')[1];
   return {
-    minis,
+    minis, ocupado: () => !!sessao || !!fila.atual,
     // Diz, de cada janela, se ela ainda existe, se está minimizada e se é o jogo.
     async janelas(ids) {
       const r = direto.TESTE ? global.janelasTeste || {} : await perguntar({ janelas: ids.map(numero) }); if (!r) return null;

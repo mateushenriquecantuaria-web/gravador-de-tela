@@ -1,11 +1,12 @@
 {
   "name": "gravador-de-tela",
-  "version": "2.2.1",
+  "version": "2.3.0",
   "private": true,
   "description": "Gravador de tela, microfone e câmera para Windows, com fundo por IA e transmissão ao vivo",
   "scripts": {
     "start": "electron app",
-    "instalador": "node -e \"require('fs').mkdirSync('saida',{recursive:true})\" && asar pack app saida/app.asar && makensis instalador.nsi"
+    "instalador": "node -e \"require('fs').mkdirSync('saida',{recursive:true})\" && asar pack app saida/app.asar && makensis instalador.nsi",
+    "publicar": "node publicar.js"
   },
   "devDependencies": {
     "@electron/asar": "4.3.4",

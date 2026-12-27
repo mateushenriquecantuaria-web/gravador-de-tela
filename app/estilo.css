@@ -116,3 +116,7 @@ dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 18px;margin:12p
 #grade button:hover .quadro{border-color:#8b8d90}#grade button[aria-pressed=true] .quadro{border-color:var(--texto)}
 #grade button>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-right:4px}
 #grade .minimizada .quadro{opacity:.45}
+
+/* ---- atualização ---- */
+#temNova{width:auto;align-self:center;margin-left:auto;background:var(--texto);color:var(--fundo);border-color:var(--texto);padding:3px 12px}#temNova:hover:enabled{background:#fff}#temNova:not([hidden])+#jogoAgora{margin-left:0}
+#novidades{margin:14px 0;padding-left:20px;display:grid;gap:6px;max-width:62ch}#baixado{display:block;width:min(420px,100%);margin:14px 0}

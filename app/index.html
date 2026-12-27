@@ -10,6 +10,7 @@
 <body>
 <header>
   <nav id="abas"><button data-vista="gravarVista" aria-current="true">Gravar</button><button data-vista="videosVista">Vídeos</button><button data-vista="ajustesVista">Ajustes</button></nav>
+  <button id="temNova" hidden></button>
   <div id="jogoAgora" role="status"></div>
 </header>
 
@@ -57,8 +58,16 @@
 </section>
 
 <section class="vista" id="ajustesVista" hidden>
-  <div id="secoes"><button data-pagina="pgAuto" aria-current="true">Automático</button><button data-pagina="pgVideo">Vídeo</button><button data-pagina="pgSom">Som</button><button data-pagina="pgCamera">Câmera</button><button data-pagina="pgVivo">Ao vivo</button><button data-pagina="pgChat">Chat</button><button data-pagina="pgTeclas">Comandos</button></div>
+  <div id="secoes"><button data-pagina="pgAuto" aria-current="true">Automático</button><button data-pagina="pgVideo">Vídeo</button><button data-pagina="pgSom">Som</button><button data-pagina="pgCamera">Câmera</button><button data-pagina="pgVivo">Ao vivo</button><button data-pagina="pgChat">Chat</button><button data-pagina="pgTeclas">Comandos</button><button data-pagina="pgVersao">Atualização</button></div>
   <div class="paginas">
+  <div class="pagina" id="pgVersao" hidden>
+    <h2>Atualização</h2>
+    <small id="versaoTexto" role="status">Procurando...</small>
+    <ul id="novidades"></ul>
+    <progress id="baixado" max="100" value="0" aria-label="Baixando a atualização" hidden></progress>
+    <button class="simples" id="atualizarJa" hidden>Atualizar agora</button> <button class="simples" id="procurarNova">Procurar de novo</button>
+    <small style="margin-top:14px">Ao abrir, o programa pergunta ao GitHub se há versão nova. Nada é instalado sem você clicar. Suas gravações, chaves e ajustes continuam.</small>
+  </div>
   <div class="pagina" id="pgChat" hidden>
     <h2>Chat por cima do jogo</h2>
     <small>O jogo precisa estar em janela ou em tela cheia sem borda.</small>
