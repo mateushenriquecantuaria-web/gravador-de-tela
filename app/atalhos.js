@@ -105,7 +105,7 @@ function alternarSom() {
 const opcoesChat = () => ({ estilo: $('estiloChat').value, link: $('linkChat').value, lado: $('ladoChat').value, opacidade: $('fundoChat').value, noVideo: $('chatNoVideo').checked });
 async function abrirChat(op) {
   const r = await pc.chat(op, opcoesChat());
-  const t = { 'sem-link': 'Cole um link do YouTube, Twitch ou Kick no quadro "Chat no jogo".', 'sem-internet': 'O chat não abriu. Confira o link e a internet.', 'aparece': 'Não abri o chat: neste PC ele apareceria no vídeo para quem assiste. Se não se importar, marque "Quem assiste também vê o chat".' }[r] || '';
+  const t = { 'sem-link': 'Cole um link do YouTube, Twitch ou Kick em Ajustes, Chat.', 'sem-internet': 'O chat não abriu. Confira o link e a internet.', 'aparece': 'Não abri o chat: neste PC ele apareceria no vídeo para quem assiste. Se não se importar, marque "Quem assiste também vê o chat".' }[r] || '';
   $('estadoChat').textContent = t || (r === 'nao-conferi' ? 'Não consegui conferir se o chat fica fora do vídeo. Faça uma gravação curta antes da live.' : op === 'mexer' && r === 'aberto' ? 'Chat aberto. Aceite os avisos do site, se houver, e clique aqui de novo para esconder.' : '');
   if (t && op === 'alternar') toast({ 'sem-link': 'Falta o link do chat no gravador', aparece: 'Chat não aberto: apareceria no vídeo' }[r] || 'O chat não abriu', 'amarelo');
 }

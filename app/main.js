@@ -1,7 +1,7 @@
 // Processo principal: janela, atalhos, captura da tela e gravação no disco.
 const { app, BrowserWindow, ipcMain, session, desktopCapturer, dialog, protocol, net, shell, nativeImage, powerSaveBlocker, Menu } = require('electron');
 const path = require('path'), os = require('os'), fs = require('fs'), { pathToFileURL } = require('url');
-const aovivo = require('./aovivo.js'), Ritmo = require('./ritmo.js'), jogo = require('./jogo.js');
+const aovivo = require('./aovivo.js'), Ritmo = require('./ritmo.js'), jogo = require('./jogo.js'), automatico = require('./automatico.js');
 
 app.setAppUserModelId('br.gravador.tela');
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
@@ -11,7 +11,7 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: t
 let janela = null, fonteId = null, comSom = false, gravando = false, podeFechar = false, bloqueio = null;
 let arquivo = null; // { fluxo, caminho, ritmo }
 const arqConfig = () => path.join(app.getPath('userData'), 'pastas.json');
-let config = {};
+let config = {}, auto = null;
 const salvarConfig = () => { try { fs.writeFileSync(arqConfig(), JSON.stringify(config)); } catch {} };
 const pastaVideos = () => config.pasta && fs.existsSync(config.pasta) ? config.pasta : path.join(app.getPath('videos'), 'Gravador de Tela');
 
@@ -31,6 +31,10 @@ function iniciar() {
       const c = config[url.pathname.slice(7)];
       return c && fs.existsSync(c) ? net.fetch(pathToFileURL(c).href) : new Response('', { status: 404 });
     }
+    if (url.pathname.startsWith('/miniatura/')) {
+      const c = path.join(auto.minis, path.basename(url.pathname));
+      return fs.existsSync(c) ? net.fetch(pathToFileURL(c).href) : new Response('', { status: 404 });
+    }
     const alvo = path.join(__dirname, path.normalize(decodeURIComponent(url.pathname)));
     if (!alvo.startsWith(__dirname + path.sep)) return new Response('', { status: 403 });
     return net.fetch(pathToFileURL(alvo).href);
@@ -46,7 +50,7 @@ function iniciar() {
 
   Menu.setApplicationMenu(null);
   janela = new BrowserWindow({
-    width: 1060, height: 800, minWidth: 420, minHeight: 500, backgroundColor: '#16191d', icon: path.join(__dirname, 'icone.png'),
+    width: 1120, height: 760, minWidth: 760, minHeight: 560, backgroundColor: '#191a1c', icon: path.join(__dirname, 'icone.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false }
   });
   // Faz o botão da barra de tarefas (e o fixado) usar o nosso ícone.
@@ -56,7 +60,7 @@ function iniciar() {
   janela.loadURL('app://gravador/index.html');
   janela.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   janela.webContents.on('will-navigate', e => e.preventDefault());
-  janela.webContents.on('render-process-gone', () => { aovivo.pararTudo(); if (arquivo) arquivo.fluxo.end(); arquivo = null; gravando = false; jogo.gravando(false); janela.reload(); });
+  janela.webContents.on('render-process-gone', () => { aovivo.pararTudo(); auto.interromper(); if (arquivo) arquivo.fluxo.end(); arquivo = null; gravando = false; jogo.gravando(false); janela.reload(); });
   janela.on('minimize', () => janela.webContents.send('previa', false));
   for (const e of ['restore', 'show']) janela.on(e, () => janela.webContents.send('previa', true));
   janela.on('close', e => {
@@ -66,6 +70,7 @@ function iniciar() {
   aovivo.preparar(m => { if (!janela.isDestroyed()) janela.webContents.send('vivo', m); });
 
   jogo.preparar({ janela, config, salvar: salvarConfig });
+  auto = automatico.preparar({ janela, config, salvar: salvarConfig, pastaVideos });
   ipcMain.handle('inicio', () => ({ pasta: pastaVideos(), imagem: nomeDe('imagem'), video: nomeDe('video') }));
 }
 // Telas e janelas em buscas separadas: se a de janelas travar, as telas continuam funcionando.
@@ -78,7 +83,13 @@ const nomeDe = t => config[t] && fs.existsSync(config[t]) ? path.basename(config
 ipcMain.handle('fontes', async () => {
   const minha = janela.getMediaSourceId();
   const l = [...await buscar('screen'), ...await buscar('window')];
-  return l.filter(f => f.id !== minha && f.name).map(f => ({ id: f.id, nome: f.name }));
+  return l.filter(f => f.id !== minha && f.name).map(f => ({ id: f.id, nome: f.name, tela: f.display_id }));
+});
+// Foto do que vai ser gravado, para a prévia. Só é pedida com a janela na frente e sem gravar.
+ipcMain.handle('foto', async (_, id) => {
+  if (gravando) return null;
+  const f = await Promise.race([desktopCapturer.getSources({ types: [String(id).split(':')[0] === 'window' ? 'window' : 'screen'], thumbnailSize: { width: 960, height: 540 } }), new Promise(ok => setTimeout(ok, 3000, []))]).catch(() => []);
+  const i = f.find(x => x.id === id)?.thumbnail; return i && !i.isEmpty() ? new Uint8Array(i.toJPEG(75)) : null;
 });
 ipcMain.handle('usar-fonte', (_, id, som) => { fonteId = id; comSom = som; });
 ipcMain.handle('escolher-fundo', async (_, tipo) => {

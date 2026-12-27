@@ -2,7 +2,7 @@
 // Fica fora da janela para não travar os botões.
 import { FilesetResolver, ImageSegmenter } from './ia/vision_bundle.mjs';
 
-let L = 1280, A = 720, leve = false, par = 0;
+let L = 1280, A = 720, leve = false, par = 0, fixo = false, alivio = 0, vezQuadro = 0;
 const ML = 256, MA = 144;
 const tela = new OffscreenCanvas(L, A);
 const gl = tela.getContext('webgl2', { alpha: false, antialias: false });
@@ -101,13 +101,15 @@ function mascaraIA(quadro) {
 function enviarFundo(quadro) {
   let origem = fundo, chave = '';
   // Sem arquivo carregado, usa desfoque para nunca mostrar o quarto.
-  const tipo = (cfg.fundo === 'imagem' && !imagem) || (cfg.fundo === 'video' && !video) ? 'desfoque' : cfg.fundo;
+  // Placa no limite: troca o desfoque ou o vídeo por uma cor lisa. A casa continua escondida.
+  const pesado = alivio >= 2 && (cfg.fundo === 'desfoque' || cfg.fundo === 'video');
+  const tipo = pesado ? 'cor' : (cfg.fundo === 'imagem' && !imagem) || (cfg.fundo === 'video' && !video) ? 'desfoque' : cfg.fundo;
   if (tipo === 'desfoque') {
     gb.filter = `blur(${(1 + cfg.desfoque / 8) * L / 1280}px)`;
     cobrir(gb, quadro, quadro.displayWidth, quadro.displayHeight, L / 4 + 8, A / 4 + 8); origem = borrado;
   } else if (tipo === 'cor') {
-    chave = cfg.corFundo; if (chave === chaveFundo) return;
-    gf.fillStyle = cfg.corFundo; gf.fillRect(0, 0, L, A);
+    chave = pesado ? '#23262b' : cfg.corFundo; if (chave === chaveFundo) return;
+    gf.fillStyle = chave; gf.fillRect(0, 0, L, A);
   } else if (tipo === 'imagem') {
     chave = 'imagem'; if (chave === chaveFundo) return;
     cobrir(gf, imagem, imagem.width, imagem.height, L, A);
@@ -120,7 +122,7 @@ function emitir(canvas) {
 }
 function processar(quadro) {
   // Sem efeito e já no tamanho certo: repassa a imagem sem gastar placa de vídeo.
-  if (modo === 'normal' && (leve || (quadro.displayWidth === L && quadro.displayHeight === A))) {
+  if (modo === 'normal' && ((leve && !fixo) || (quadro.displayWidth === L && quadro.displayHeight === A))) {
     const f = new VideoFrame(quadro, { timestamp: Math.round(performance.now() * 1000) });
     if (saida && saida.desiredSize > 0) saida.write(f).catch(() => {}); else f.close();
     return;
@@ -130,7 +132,7 @@ function processar(quadro) {
     if (cfg.recorte === 'ia') {
       if (!ia) return emitir(pausada); // enquanto a IA abre, não mostra o fundo verdadeiro
       // No modo leve a IA roda quadro sim, quadro não, e a máscara anterior é reaproveitada.
-      if (!leve || !anterior || par++ % 2 === 0) mascaraIA(quadro);
+      if (!leve || !anterior || par++ % (alivio ? 3 : 2) === 0) mascaraIA(quadro);
       tipo = 1;
     } else tipo = 2;
     enviarFundo(quadro);
@@ -154,7 +156,8 @@ async function lerCamera(stream) {
     const { done, value } = await r.read();
     if (done) return;
     if (minha !== vez) { value.close(); r.cancel(); return; }
-    try { if (modo !== 'desligada') processar(value); } catch (e) { falhou(e); }
+    // Aliviando: usa menos quadros da câmera (30, 15 e 10 por segundo).
+    try { if (modo !== 'desligada' && vezQuadro++ % [1, 2, 2, 3][alivio] === 0) processar(value); } catch (e) { falhou(e); }
     value.close(); n++;
     if (performance.now() - t0 > 1000) { postMessage({ fps: Math.round(n * 1000 / (performance.now() - t0)) }); n = 0; t0 = performance.now(); }
   }
@@ -169,6 +172,10 @@ onmessage = ({ data: d }) => {
   if (d.saida) saida = d.saida.getWriter();
   if (d.cfg) cfg = d.cfg;
   if ('leve' in d) mudarTamanho(d.leve);
+  if ('fixo' in d) fixo = d.fixo;
+  if ('alivio' in d) { alivio = d.alivio; chaveFundo = ''; }
+  // Sem fundo por IA, devolve a memória dela para o jogo.
+  if (d.soltarIA && ia && !(modo === 'efeito' && cfg.recorte === 'ia')) { ia.close(); ia = carregando = null; }
   if (d.modo) { modo = d.modo; if (modo === 'desligada') { vez++; emitir(pausada); } }
   if ('imagem' in d) { imagem = d.imagem; chaveFundo = ''; }
   if (d.videoFundo) lerFundo(d.videoFundo);

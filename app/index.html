@@ -5,120 +5,104 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; media-src 'self' blob: mediastream:; connect-src 'self' app: blob:; img-src 'self' blob:">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Gravador de Tela</title>
-<style>
-:root{color-scheme:dark;--fundo:#16191d;--painel:#20252b;--linha:#353c45;--texto:#e9ecef;--fraco:#a3adb8;--rec:#e5383b}
-*{box-sizing:border-box}
-body{margin:0;background:var(--fundo);color:var(--texto);font:15px/1.4 "Segoe UI",system-ui,sans-serif}
-main{max-width:1280px;margin:auto;padding:16px;display:grid;gap:16px;grid-template-columns:minmax(0,1fr) 340px;align-items:start}
-fieldset{border:0;margin:0;padding:0;min-width:0;display:grid;gap:10px}
-fieldset:disabled{opacity:.5}
-.cartao{background:var(--painel);border-radius:10px;padding:11px 14px}
-h2{font-size:15px;margin:0}
-.liga{display:flex;gap:9px;align-items:center;cursor:pointer;margin-top:8px}
-.forte{font-weight:600;margin:0}
-input[type=checkbox]{width:17px;height:17px;accent-color:var(--rec);flex:none}
-input[type=range]{width:100%;accent-color:var(--rec)}
-input[type=color]{width:100%;height:36px;padding:3px;background:#2b323a;border:1px solid var(--linha);border-radius:7px}
-label.campo{display:grid;gap:3px;font-size:13px;color:var(--fraco);margin-top:8px;min-width:0}
-.dupla{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
-select,button{font:inherit;color:var(--texto);background:#2b323a;border:1px solid var(--linha);border-radius:7px;padding:7px 10px;width:100%;min-width:0;text-overflow:ellipsis}
-button{cursor:pointer;overflow:hidden}button:hover:enabled{background:#363f49}button:disabled{opacity:.45;cursor:default}
-:focus-visible{outline:2px solid #fff;outline-offset:2px}
-small{display:block;color:var(--fraco);font-size:12px;font-weight:400}
-#palco{position:relative;aspect-ratio:16/9;background:#0c0e10;border:1px solid var(--linha);border-radius:10px;overflow:hidden;display:grid;place-items:center;color:var(--fraco);text-align:center}
-#cam{position:absolute;object-fit:cover}
-#cam.espelho{transform:scaleX(-1)}
-#cam.pegar{cursor:crosshair}
-#tempo{font-size:40px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--texto)}
-.gravando #palco{border-color:var(--rec)}.gravando #tempo{color:#ff6b6d}
-.botoes{display:grid;grid-template-columns:1.3fr 1.3fr 1fr;gap:10px;margin:12px 0}
-.botoes button{padding:9px}
-#gravar{background:var(--rec);border-color:var(--rec);font-weight:700}#gravar small{color:#ffe3e3}#gravar:hover:enabled{background:#c92a2d}
-#vivo{border-color:#ff6b6d;font-weight:700}
-#estados{display:grid;gap:4px}#estados div{display:flex;gap:8px;align-items:center}
-#estados i{width:10px;height:10px;border-radius:50%;background:#f0b429;flex:none}#estados .enviando i{background:#37b24d}#estados .falhou i{background:#e5383b}
-.plataforma{border-top:1px solid var(--linha);padding:2px 0 10px}
-input[type=text],input[type=password]{font:inherit;color:var(--texto);background:#2b323a;border:1px solid var(--linha);border-radius:7px;padding:7px 10px;width:100%;min-width:0}
-.atalho{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;border-top:1px solid var(--linha);padding:7px 0;font-size:13px}.atalho span{flex:1 0 100%}.atalho button{flex:1;padding:5px 8px;width:auto;font-size:13px}
-#micEstado.desligado{color:#ff8f91;font-weight:600}
-#aviso{min-height:21px;overflow-wrap:anywhere}
-.modos{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
-.modos button[aria-pressed=true]:enabled{background:#e9ecef;color:#16191d;border-color:#e9ecef;font-weight:600}.modos [aria-pressed=true] small{color:#444c55}
-meter{width:100%;height:10px}
-[hidden]{display:none!important}
-@media(max-width:760px){main{grid-template-columns:minmax(0,1fr)}}
-</style>
+<link rel="stylesheet" href="estilo.css">
 </head>
 <body>
-<main>
-<section>
-  <div id="palco">
-    <div><div id="tempo">00:00:00</div><div id="estado">Pronto para gravar</div></div>
+<header>
+  <nav id="abas"><button data-vista="gravarVista" aria-current="true">Gravar</button><button data-vista="videosVista">Vídeos</button><button data-vista="ajustesVista">Ajustes</button></nav>
+  <div id="jogoAgora" role="status"></div>
+</header>
+
+<main class="vista" id="gravarVista">
+  <div class="fosso"><div id="palco">
+    <img id="fotoTela" alt="" hidden>
     <video id="cam" autoplay muted playsinline hidden></video>
+    <div id="estados" role="status"></div>
+  </div></div>
+
+  <div class="canais">
+    <div class="canal"><header><h3>Tela</h3><input type="checkbox" id="usaTela" checked aria-label="Gravar a tela"></header>
+      <select id="fonte" aria-label="O que gravar"></select></div>
+    <div class="canal"><header><h3>Som do PC</h3><input type="checkbox" id="usaSom" checked aria-label="Gravar o som do PC"></header>
+      <meter id="nivelPc" min="0" max="1" value="0"></meter><input type="range" id="volPc" min="0" max="2" step=".05" value="1" aria-label="Volume do PC"></div>
+    <div class="canal"><header><h3>Microfone</h3><input type="checkbox" id="usaMic" aria-label="Gravar o microfone"></header>
+      <meter id="nivel" min="0" max="1" value="0"></meter><input type="range" id="volMic" min="0" max="3" step=".05" value="1" aria-label="Volume do microfone">
+      <small id="micEstado" class="desligado">Desligado: sua voz não vai sair</small></div>
+    <div class="canal"><header><h3>Câmera</h3><small id="fpsCam"></small></header>
+      <div class="modos" id="modos"><button data-modo="desligada" aria-pressed="true">Desligada<small data-tecla="desligada"></small></button><button data-modo="normal" aria-pressed="false">Normal<small data-tecla="normal"></small></button><button data-modo="efeito" aria-pressed="false">Com fundo<small data-tecla="efeito"></small></button></div></div>
+    <div class="canal"><header><h3>Chat</h3></header>
+      <button id="testarChat">Ver o chat</button><small id="estadoChat" role="status"></small></div>
   </div>
-  <div class="botoes">
+
+  <div class="comando">
     <button id="gravar"><span>Gravar</span><small data-tecla="gravar">Ctrl+Shift+F7</small></button>
-    <button id="vivo"><span>Entrar ao vivo</span><small>Nas plataformas marcadas</small></button>
-    <button id="pausar" disabled><span>Pausar</span><small data-tecla="pausar">Ctrl+Shift+F8</small></button>
+    <div><div id="tempo">00:00:00</div><div id="estado">Pronto para gravar</div></div>
+    <div id="aviso" role="status"></div>
+    <div class="lado"><button id="pausar" disabled><span>Pausar</span><small data-tecla="pausar">Ctrl+Shift+F8</small></button><button id="vivo"><span>Entrar ao vivo</span><small>Nas plataformas marcadas</small></button></div>
   </div>
-  <div id="aviso" role="status"></div>
-  <div id="estados" role="status"></div>
-  <div class="cartao" style="margin-top:10px">
-    <h2>Câmera <small id="fpsCam" style="display:inline"></small></h2>
-    <div class="modos" id="modos">
-      <button data-modo="desligada" aria-pressed="true">Desligada<small data-tecla="desligada">Ctrl+Shift+F9</small></button>
-      <button data-modo="normal" aria-pressed="false">Normal<small data-tecla="normal">Ctrl+Shift+F10</small></button>
-      <button data-modo="efeito" aria-pressed="false">Com fundo<small data-tecla="efeito">Ctrl+Shift+F11</small></button>
-    </div>
-  </div>
-  <div class="cartao" style="margin-top:10px">
-    <div class="dupla">
-      <label class="campo" style="margin:0">Volume do PC <input type="range" id="volPc" min="0" max="2" step=".05" value="1"></label>
-      <label class="campo" style="margin:0">Volume do microfone <input type="range" id="volMic" min="0" max="3" step=".05" value="1"></label>
-    </div>
-    <label class="campo"><span id="micEstado" class="desligado">Microfone desligado: sua voz não vai sair</span> <meter id="nivel" min="0" max="1" value="0"></meter></label>
-    <div class="dupla" style="margin-top:10px"><button id="testarMic">Testar microfone</button><button id="testarSom">Testar som do PC</button></div>
-    <div id="teste" role="status" style="margin-top:8px" hidden></div>
-  </div>
-  <div class="cartao" style="margin-top:10px">
-    <h2>Chat no jogo</h2>
+</main>
+
+<section class="vista" id="videosVista" hidden>
+  <div class="barra"><div><h2>Vídeos</h2><small id="nomePasta"></small></div><div class="lado"><button id="pasta">Mudar pasta</button><button id="abrirPasta">Abrir pasta</button></div></div>
+  <div id="montagens"></div>
+  <div id="listaVideos"></div>
+</section>
+
+<section class="vista" id="ajustesVista" hidden>
+  <div id="secoes"><button data-pagina="pgAuto" aria-current="true">Automático</button><button data-pagina="pgVideo">Vídeo</button><button data-pagina="pgSom">Som</button><button data-pagina="pgCamera">Câmera</button><button data-pagina="pgVivo">Ao vivo</button><button data-pagina="pgChat">Chat</button><button data-pagina="pgTeclas">Comandos</button></div>
+  <div class="paginas">
+  <div class="pagina" id="pgChat" hidden>
+    <h2>Chat por cima do jogo</h2>
+    <small>O jogo precisa estar em janela ou em tela cheia sem borda.</small>
     <label class="campo">Link da live (YouTube, Twitch ou Kick) <input type="text" id="linkChat" spellcheck="false" placeholder="Cole o link aqui"></label>
     <div class="dupla">
       <label class="campo">Lado da tela <select id="ladoChat"><option value="e">Esquerda</option><option value="d">Direita</option></select></label>
       <label class="campo">Transparência do fundo <select id="fundoChat"><option value="0.25">Pouca</option><option value="0.6" selected>Média</option><option value="0.85">Muita</option><option value="1">Só as letras</option></select></label>
     </div>
-    <label class="campo">Aparência <select id="estiloChat"><option value="letras">Translúcido (só as mensagens)</option><option value="pagina">Página normal do site</option></select></label>
+    <label class="campo">Aparência <select id="estiloChat"><option value="letras">Translúcido, só as mensagens</option><option value="pagina">Página normal do site</option></select></label>
     <label class="liga"><input type="checkbox" id="chatNoVideo"> Quem assiste também vê o chat</label>
-    <button id="testarChat" style="margin-top:8px">Ver o chat agora</button>
-    <small id="estadoChat" role="status" style="margin-top:4px"></small>
   </div>
-</section>
-<fieldset id="opcoes">
-  <div class="cartao">
-    <label class="liga forte"><input type="checkbox" id="economia"> Modo leve</label>
-    <small style="margin-top:4px">Para vídeo integrado (Ryzen G/GT, Intel): 30 fps e menos trabalho para a placa de vídeo. Não muda a qualidade da tela.</small>
-  </div>
-  <div class="cartao">
-    <label class="liga forte"><input type="checkbox" id="usaTela" checked> Gravar a tela</label>
-    <label class="campo">O que gravar <select id="fonte"></select></label>
-    <div class="dupla">
-      <label class="campo">Resolução <select id="altura"><option value="720">720p (leve)</option><option value="1080" selected>1080p</option><option value="1440">1440p</option></select></label>
-      <label class="campo">Quadros <select id="fps"><option value="30">30 fps (leve)</option><option value="60">60 fps</option></select></label>
-    </div>
-    <label class="campo">Qualidade da gravação <select id="qualidade"><option value="normal">Normal (arquivo menor)</option><option value="alta">Alta</option><option value="maxima" selected>Máxima (arquivo grande)</option></select></label>
-    <small id="espaco" style="margin-top:4px"></small>
-    <label class="liga"><input type="checkbox" id="usaSom" checked> Som do PC</label>
-    <label class="liga"><input type="checkbox" id="minimizar" checked> Minimizar ao gravar</label>
-  </div>
-  <div class="cartao">
-    <label class="liga forte"><input type="checkbox" id="usaMic"> Microfone</label>
-    <div id="opMic" hidden>
+  <div class="pagina" id="pgSom" hidden>
+    <div id="testes"><h2>Testes de som</h2>
+    <small>Faça antes de jogar, para não perder uma gravação inteira sem voz.</small>
+    <div class="dupla" style="margin-top:14px"><button id="testarMic">Testar microfone</button><button id="testarSom">Testar som do PC</button></div>
+    <p id="teste" class="alerta" role="status" hidden></p></div>
+    <fieldset id="opMic" hidden>
+      <h3>Microfone</h3>
       <label class="campo">Aparelho <select id="listaMic"></select></label>
       <label class="liga"><input type="checkbox" id="ruido" checked> Reduzir ruído</label>
-    </div>
+    </fieldset>
   </div>
-  <div class="cartao" id="opCam" hidden>
-    <h2>Ajustes da câmera</h2>
+  <fieldset id="opcoes">
+  <div class="pagina" id="pgAuto">
+    <h2>Modo Automático</h2>
+    <small>Reconhece o jogo, faz um teste de alguns segundos na primeira vez e lembra o que funcionou. Se a placa de vídeo encher durante o jogo, alivia a câmera sozinho.</small>
+    <label class="liga"><input type="checkbox" id="automatico" checked> Adaptar a gravação a cada jogo</label>
+    <label class="liga"><input type="checkbox" id="direto" checked> Gravar direto pela placa de vídeo</label>
+    <small style="margin-top:6px">É o jeito mais leve. A câmera é colada no vídeo depois que o jogo fecha.</small>
+    <h3>Este PC</h3>
+    <dl id="esteP"></dl>
+    <button class="simples" id="provar">Conferir a placa de novo</button> <small id="provaTexto" class="alerta" role="status"></small>
+    <h3>Jogos conhecidos</h3>
+    <div id="jogos" style="margin-top:12px"></div>
+  </div>
+  <div class="pagina" id="pgVideo" hidden>
+    <h2>Vídeo</h2>
+    <small id="notaAuto">Com o Modo Automático ligado, a resolução abaixo é o máximo. Ele pode gravar em menos quando o jogo for pesado.</small>
+    <div class="dupla">
+      <label class="campo">Resolução <select id="altura"><option value="720">720p</option><option value="900">900p</option><option value="1080" selected>1080p</option><option value="1440">1440p</option></select></label>
+      <label class="campo">Quadros <select id="fps"><option value="30">30 por segundo</option><option value="60">60 por segundo</option></select></label>
+    </div>
+    <label class="campo">Qualidade <select id="qualidade"><option value="normal">Normal, arquivo menor</option><option value="alta">Alta</option><option value="maxima" selected>Máxima, arquivo grande</option></select></label>
+    <small id="espaco" style="margin-top:6px"></small>
+    <label class="liga"><input type="checkbox" id="minimizar" checked> Minimizar ao gravar</label>
+    <label class="liga"><input type="checkbox" id="economia"> Modo leve</label>
+    <small style="margin-top:6px">Para vídeo integrado: 30 quadros e câmera menor. Não muda a qualidade da tela.</small>
+  </div>
+  <div class="pagina" id="pgCamera" hidden>
+    <h2>Câmera</h2>
+    <small id="semCam">Ligue a câmera na tela Gravar para ver os ajustes dela.</small>
+    <div id="opCam" hidden>
     <label class="campo">Aparelho <select id="listaCam"></select></label>
     <div class="dupla">
       <label class="campo">Posição <select id="canto"><option value="bd">Embaixo, direita</option><option value="be">Embaixo, esquerda</option><option value="cd">Em cima, direita</option><option value="ce">Em cima, esquerda</option></select></label>
@@ -126,48 +110,47 @@ meter{width:100%;height:10px}
     </div>
     <label class="liga"><input type="checkbox" id="redonda"> Câmera redonda</label>
     <label class="liga"><input type="checkbox" id="espelhar" checked> Espelhar só na minha prévia</label>
-  </div>
-  <div class="cartao" id="opFundo" hidden>
-    <h2>Fundo da câmera</h2>
+    </div>
+    <div id="opFundo" hidden>
+    <h3>Fundo</h3>
     <div class="dupla">
       <label class="campo">Recorte <select id="recorte"><option value="ia">Sem pano (IA)</option><option value="chroma">Pano verde</option></select></label>
       <label class="campo">Fundo <select id="fundo"><option value="desfoque">Desfoque</option><option value="cor">Cor</option><option value="imagem">Imagem</option><option value="video">Vídeo</option></select></label>
     </div>
     <label class="campo" data-se="desfoque">Intensidade do desfoque <input type="range" id="desfoque" min="5" max="100" value="50"></label>
     <label class="campo" data-se="cor">Cor do fundo <input type="color" id="corFundo" value="#1e3c6e"></label>
-    <div data-se="imagem video" style="margin-top:10px"><button id="arquivo">Escolher arquivo</button></div>
+    <div data-se="imagem video" style="margin-top:14px"><button class="simples" id="arquivo">Escolher arquivo</button></div>
     <div data-se="chroma">
       <label class="campo">Cor do pano <input type="color" id="corPano" value="#00b140"></label>
-      <button id="pegarCor" style="margin-top:8px">Pegar a cor na imagem</button>
+      <button class="simples" id="pegarCor" style="margin-top:10px">Pegar a cor na imagem</button>
       <label class="campo">Tolerância <input type="range" id="tolerancia" min="5" max="100" value="35"></label>
     </div>
     <label class="campo">Borda suave <input type="range" id="suavidade" min="0" max="100" value="30"></label>
+    </div>
   </div>
-  <div class="cartao">
-    <h2 style="margin-bottom:8px">Ao vivo</h2>
-    <div id="plataformas"></div>
+  <div class="pagina" id="pgVivo" hidden>
+    <h2>Ao vivo</h2>
+    <small>Marque onde a live vai aparecer e cole a chave de cada uma. A chave fica só neste PC.</small>
+    <div id="plataformas" style="margin-top:14px"></div>
     <label class="campo">Formato da live <select id="formato"><option value="deitado">Deitado, 16:9 (YouTube, Twitch, Facebook)</option><option value="pe">Em pé, 9:16 (Instagram, TikTok, Shorts)</option></select></label>
     <label class="liga" id="opCortar"><input type="checkbox" id="cortar" checked> Cortar os lados da tela para preencher</label>
     <label class="liga"><input type="checkbox" id="vivoGravar" checked> Salvar a live no PC também</label>
   </div>
-  <div class="cartao">
+  <div class="pagina" id="pgTeclas" hidden>
     <h2>Comandos durante o jogo</h2>
-    <small style="margin:4px 0 6px">Clique em um comando e aperte uma tecla só ou uma combinação. Esc cancela e Backspace apaga. Letra ou número sozinho só funciona durante a gravação ou live, e nessa hora não chega ao jogo nem a outros programas.</small>
-    <label class="liga" style="margin-bottom:6px"><input type="checkbox" id="usaControle"> Usar também o controle</label>
-    <small id="estadoControle" style="margin-bottom:6px" hidden></small>
-    <div id="tabelaAtalhos"></div>
-    <small id="atalhosOcupados" role="status" style="color:#ff8f91"></small>
-    <button id="atalhosPadrao" style="margin-top:4px">Voltar aos comandos originais</button>
+    <small>Clique em um comando e aperte uma tecla só ou uma combinação. Esc cancela e Backspace apaga. Letra ou número sozinho só funciona durante a gravação, e nessa hora não chega ao jogo.</small>
+    <label class="liga"><input type="checkbox" id="usaControle"> Usar também o controle</label>
+    <small id="estadoControle" style="margin-top:6px" hidden></small>
+    <p id="atalhosOcupados" class="alerta" role="status"></p>
+    <div id="tabelaAtalhos" style="margin:14px 0"></div>
+    <button class="simples" id="atalhosPadrao">Voltar aos comandos originais</button>
     <label class="liga"><input type="checkbox" id="avisosTela" checked> Mostrar avisos por cima do jogo</label>
   </div>
-  <div class="cartao">
-    <h2>Pasta dos vídeos</h2>
-    <small id="nomePasta" style="margin:4px 0 8px;overflow-wrap:anywhere"></small>
-    <div class="dupla"><button id="pasta">Mudar</button><button id="abrirPasta">Abrir</button></div>
+  </fieldset>
   </div>
-</fieldset>
-</main>
+</section>
 <script src="app.js"></script>
 <script src="atalhos.js"></script>
+<script src="painel.js"></script>
 </body>
 </html>

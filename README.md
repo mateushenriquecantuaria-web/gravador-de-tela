@@ -4,13 +4,16 @@ Programa para Windows 10 e 11 (64 bits) que grava a tela, o som do PC, o microfo
 
 ## Baixar
 
-**[Baixar o instalador (3 MB)](https://github.com/mateushenriquecantuaria-web/gravador-de-tela/raw/main/instalador/Instalar-Gravador-de-Tela.exe)**
+**[Baixar o instalador (4 MB)](https://github.com/mateushenriquecantuaria-web/gravador-de-tela/raw/main/instalador/Instalar-Gravador-de-Tela.exe)**
 
 O instalador baixa cerca de 280 MB de componentes. Se aparecer "O Windows protegeu o computador", clique em **Mais informações > Executar assim mesmo**: o programa não tem assinatura digital.
 
 ## O que faz
 
-- Grava a tela inteira ou uma janela, em 720p, 1080p ou 1440p, a 30 ou 60 fps.
+- Grava a tela inteira ou uma janela, em 720p, 900p, 1080p ou 1440p, a 30 ou 60 fps.
+- **Gravação direta:** captura e comprime a tela dentro da placa de vídeo (AMD, Intel ou NVIDIA). A câmera é juntada ao vídeo depois que o jogo fecha. Se a placa não aceitar, usa o jeito compatível.
+- **Modo Automático:** reconhece o jogo, faz um teste rápido na primeira vez, lembra a melhor resolução de cada um e alivia a câmera se a placa de vídeo encher.
+- Lista os vídeos gravados, com miniatura e duração, e recupera gravações interrompidas.
 - **Modo leve** para vídeo integrado (Ryzen G/GT, Intel): 30 fps e câmera tratada em tamanho menor, para sobrar mais placa de vídeo para o jogo. Liga sozinho na primeira vez, se o programa reconhecer a placa.
 - Troca o fundo da câmera por desfoque, cor, imagem ou vídeo, com IA ou pano verde.
 - Transmite para YouTube, Twitch, Facebook, Instagram e outros servidores RTMP, em mais de um ao mesmo tempo.
@@ -72,7 +75,14 @@ Fora do programa instalado, as lives usam o `ffmpeg` que estiver no PATH.
 | `app/camera.js` | Recorte da pessoa e troca do fundo |
 | `app/juntar.js` | Junta a tela e a câmera |
 | `app/aovivo.js` | Envio para as plataformas |
+| `app/painel.js`, `app/estilo.css` | Abas, prévia, lista de vídeos e gravação direta na interface |
+| `app/direto.js` | Captura e compressão dentro da placa de vídeo, e montagem da câmera depois |
+| `app/automatico.js` | Modo Automático: reconhece o PC e o jogo e coordena a gravação |
+| `app/perfil.js` | Regras que escolhem a resolução e aprendem com cada jogo |
+| `app/sistema.js` | Lê do Windows o programa na frente, o uso da placa e a memória |
 
 ## Componentes de terceiros
+
+[Koffi](https://koffi.dev/) (MIT) e a fonte [Barlow](https://github.com/jpt/barlow) (OFL) vão dentro do programa.
 
 [Electron](https://www.electronjs.org/), [MediaPipe](https://github.com/google-ai-edge/mediapipe) (Apache 2.0) e [FFmpeg](https://ffmpeg.org/) (GPL, baixado pelo instalador da [distribuição do Gyan](https://github.com/GyanD/codexffmpeg)).
