@@ -1,11 +1,12 @@
 // Worker que monta o vídeo final: tela + câmera, deitado ou em pé.
 // Caminho leve: cola a câmera direto nos dados da tela, usando só o processador.
 // Assim a gravação não disputa a placa de vídeo com o jogo.
-let mostrarCam = false, espera = false, relatar = null, mudarLugar = null;
+let mostrarCam = false, espera = false, relatar = null, mudarLugar = null, trocarTela = null;
 onmessage = ({ data: o }) => {
   if (!o.saida) {
     if ('mostrarCam' in o) mostrarCam = o.mostrarCam;
     if ('espera' in o) espera = o.espera;
+    if (o.tela && trocarTela) trocarTela(o.tela);
     if (o.lugar && mudarLugar) mudarLugar(o.lugar);
     if (o.relatorio && relatar) relatar();
     return;
@@ -13,7 +14,7 @@ onmessage = ({ data: o }) => {
   const saida = o.saida.getWriter(), emPe = o.largura && o.largura < o.altura;
   let L = 0, A = 0, canvas = null, g = null, tela = null, cam = null, novaTela = false, novaCam = false;
   let pronto = null, estadoPronto = '', recorte = null, leveFalhou = false, inicio = 0, chegaram = 0, leves = 0, montados = 0;
-  mostrarCam = !!o.cam && o.comCamera;
+  mostrarCam = !!o.cam && o.comCamera; espera = !!o.espera;
   // Canto e tamanho da câmera podem mudar no meio da gravação.
   mudarLugar = l => { Object.assign(o, l); recorte = null; estadoPronto = ''; };
 
@@ -140,10 +141,14 @@ onmessage = ({ data: o }) => {
   })();
   relatar = () => postMessage({ relatorio: { fps: inicio ? chegaram * 1000 / (performance.now() - inicio) : 0, leve: leves / Math.max(1, montados) } });
 
-  async function ler(stream, chegou) {
-    const r = stream.getReader();
+  async function ler(stream, chegou, guardar) {
+    const r = stream.getReader(); if (guardar) guardar(r);
     for (;;) { const { done, value } = await r.read(); if (done) return; chegou(value); }
   }
-  if (o.tela) ler(o.tela, f => { if (tela) tela.close(); tela = f; novaTela = true; if (inicio) chegaram++; });
+  // A tela pode ser trocada no meio: a última imagem fica até a nova chegar.
+  let leitor = null;
+  const lerTela = s => { let meu; ler(s, f => { if (leitor !== meu) return f.close(); if (tela) tela.close(); tela = f; novaTela = true; if (inicio) chegaram++; }, r => { leitor = meu = r; }).catch(() => {}); };
+  if (o.tela) lerTela(o.tela);
+  trocarTela = s => { leitor?.cancel().catch(() => {}); leveFalhou = false; lerTela(s); };
   if (o.cam) ler(o.cam, f => { if (cam) cam.close(); cam = f; novaCam = true; });
 };

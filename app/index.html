@@ -16,14 +16,16 @@
 <main class="vista" id="gravarVista">
   <div class="fosso"><div id="palco">
     <img id="fotoTela" alt="" hidden>
+    <video id="placa" autoplay muted playsinline hidden></video>
+    <p id="semFonte" role="status" hidden></p>
     <video id="cam" autoplay muted playsinline hidden></video>
     <div id="estados" role="status"></div>
   </div></div>
 
   <div class="canais">
-    <div class="canal"><header><h3>Tela</h3><input type="checkbox" id="usaTela" checked aria-label="Gravar a tela"></header>
-      <select id="fonte" aria-label="O que gravar"></select></div>
-    <div class="canal"><header><h3>Som do PC</h3><input type="checkbox" id="usaSom" checked aria-label="Gravar o som do PC"></header>
+    <div class="canal"><header><h3>Imagem</h3><input type="checkbox" id="usaTela" checked aria-label="Gravar a imagem da tela ou da placa"></header>
+      <select id="fonte" aria-label="O que gravar"></select><small id="infoPlaca"></small></div>
+    <div class="canal"><header><h3 id="nomeSom">Som do PC</h3><input type="checkbox" id="usaSom" checked aria-label="Gravar o som do PC"></header>
       <meter id="nivelPc" min="0" max="1" value="0"></meter><input type="range" id="volPc" min="0" max="2" step=".05" value="1" aria-label="Volume do PC"></div>
     <div class="canal"><header><h3>Microfone</h3><input type="checkbox" id="usaMic" aria-label="Gravar o microfone"></header>
       <meter id="nivel" min="0" max="1" value="0"></meter><input type="range" id="volMic" min="0" max="3" step=".05" value="1" aria-label="Volume do microfone">
@@ -67,6 +69,10 @@
     <small>Faça antes de jogar, para não perder uma gravação inteira sem voz.</small>
     <div class="dupla" style="margin-top:14px"><button id="testarMic">Testar microfone</button><button id="testarSom">Testar som do PC</button></div>
     <p id="teste" class="alerta" role="status" hidden></p></div>
+    <h3>Placa de captura</h3>
+    <small>Escolha a placa na tela Gravar, em Imagem. O som dela é encontrado sozinho; mude aqui se vier errado.</small>
+    <label class="campo">Som da placa <select id="somPlaca"><option value="auto">Automático</option></select></label>
+    <label class="liga"><input type="checkbox" id="ouvirPlaca"> Ouvir o som da placa neste PC</label>
     <fieldset id="opMic" hidden>
       <h3>Microfone</h3>
       <label class="campo">Aparelho <select id="listaMic"></select></label>
@@ -150,6 +156,7 @@
   </div>
 </section>
 <script src="app.js"></script>
+<script src="fontes.js"></script>
 <script src="atalhos.js"></script>
 <script src="painel.js"></script>
 </body>

@@ -22,12 +22,12 @@ $('pegarCor').addEventListener('click', () => { if (pegando) abrirVista('gravarV
 /* ---------- prévia ---------- */
 let tirando = false, urlFoto = '';
 async function tirarFoto() {
-  if (tirando || gravador || iniciando || !naFrente || vista !== 'gravarVista' || !$('fonte').value) return;
+  if (tirando || gravador || iniciando || !naFrente || vista !== 'gravarVista' || !$('fonte').value || eAparelho($('fonte').value)) return;
   if (!$('usaTela').checked) { $('fotoTela').hidden = true; return; }
   tirando = true;
   try {
-    const f = await pc.foto($('fonte').value);
-    if (f && !gravador) { const u = URL.createObjectURL(new Blob([f], { type: 'image/jpeg' })); $('fotoTela').src = u; if (urlFoto) URL.revokeObjectURL(urlFoto); urlFoto = u; $('fotoTela').hidden = false; }
+    const f = await pc.foto(idCaptura());
+    if (f && !gravador && !eAparelho($('fonte').value)) { const u = URL.createObjectURL(new Blob([f], { type: 'image/jpeg' })); $('fotoTela').src = u; if (urlFoto) URL.revokeObjectURL(urlFoto); urlFoto = u; $('fotoTela').hidden = false; }
   } finally { tirando = false; }
 }
 setInterval(tirarFoto, 3000);
@@ -107,7 +107,7 @@ pc.ouvir('fila', f => {
 });
 
 /* ---------- gravação direta ---------- */
-const querDireto = () => $('direto').checked && $('usaTela').checked;
+const querDireto = () => $('direto').checked && $('usaTela').checked && !eAparelho($('fonte').value) && $('fonte').value !== 'jogo';
 const situacaoCam = () => ({ ligada: modo !== 'desligada', canto: $('canto').value, tamanho: +$('tamanho').value, redonda: $('redonda').checked });
 async function somDoPc() { // só o som: a imagem vem da placa de vídeo
   await pc.usarFonte($('fonte').value, true);

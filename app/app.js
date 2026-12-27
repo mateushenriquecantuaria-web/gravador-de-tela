@@ -13,7 +13,7 @@ const explicar = e => ({
 }[e.name] || (/ENOSPC/.test(e.message) ? 'O disco está cheio.' : 'Erro: ' + e.message));
 
 /* ---------- ajustes que ficam salvos ---------- */
-const SALVOS = ['automatico', 'direto', 'economia', 'usaTela', 'usaMic', 'altura', 'fps', 'qualidade', 'usaSom', 'minimizar', 'ruido', 'canto', 'tamanho', 'redonda', 'espelhar', 'recorte', 'fundo', 'desfoque', 'corFundo', 'corPano', 'tolerancia', 'suavidade', 'volPc', 'volMic', 'formato', 'cortar', 'vivoGravar', 'linkChat', 'ladoChat', 'fundoChat', 'estiloChat', 'chatNoVideo', 'usaControle', 'avisosTela'];
+const SALVOS = ['automatico', 'direto', 'economia', 'usaTela', 'usaMic', 'altura', 'fps', 'qualidade', 'usaSom', 'minimizar', 'ruido', 'canto', 'tamanho', 'redonda', 'espelhar', 'recorte', 'fundo', 'desfoque', 'corFundo', 'corPano', 'tolerancia', 'suavidade', 'volPc', 'volMic', 'formato', 'cortar', 'vivoGravar', 'linkChat', 'ladoChat', 'fundoChat', 'estiloChat', 'chatNoVideo', 'usaControle', 'avisosTela', 'ouvirPlaca'];
 const valor = el => el.type === 'checkbox' ? el.checked : el.value;
 try {
   const s = JSON.parse(localStorage.ajustes || '{}');
@@ -63,6 +63,9 @@ async function abrirCamera(id) {
   parar(camReal); camReal = null;
   const leve = camAberta = camPequena(); motor.postMessage({ leve });
   const pedir = id => navigator.mediaDevices.getUserMedia({ video: { deviceId: id ? { exact: id } : undefined, width: { ideal: leve ? 640 : 1280 }, height: { ideal: leve ? 360 : 720 }, frameRate: { ideal: 30, max: 30 } } });
+  if (!id) { // sem câmera escolhida, não pega a placa de captura no lugar dela
+    const l = await aparelhos(); if (l.length > 1) id = l.find(d => !ePlaca(d) && 'aparelho:' + d.deviceId !== $('fonte').value)?.deviceId;
+  }
   camReal = await pedir(id).catch(e => { if (id && e.name === 'OverconstrainedError') return pedir(); throw e; });
   const f = camReal.getVideoTracks()[0];
   f.addEventListener('ended', () => { mudarModo('desligada').then(() => aviso('A câmera foi desconectada.')); });
@@ -228,7 +231,7 @@ $('testarMic').onclick = () => testar(async () => {
 // Toca um apito de cada lado, capta o som do PC e compara os dois lados.
 $('testarSom').onclick = () => testar(async () => {
   await audio(); dizer('Tocando um apito na esquerda e outro na direita...');
-  await pc.usarFonte($('fonte').value, true);
+  await pc.usarFonte(idCaptura(), true);
   const t = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { max: 5 } }, audio: SOM_PC });
   try {
     const faixa = t.getAudioTracks()[0];
@@ -255,13 +258,6 @@ $('testarSom').onclick = () => testar(async () => {
 });
 
 /* ---------- escolha da tela e da pasta ---------- */
-async function listarFontes() {
-  const antes = $('fonte').value, l = await pc.fontes(), telas = l.filter(f => f.id.startsWith('screen:'));
-  $('fonte').replaceChildren(...telas.map((f, i) => { const o = new Option(telas.length > 1 ? 'Tela inteira ' + (i + 1) : 'Tela inteira', f.id); o.dataset.tela = f.tela; return o; }),
-    ...l.filter(f => !f.id.startsWith('screen:')).map(f => new Option('Janela: ' + f.nome.slice(0, 60), f.id)));
-  if (l.some(f => f.id === antes)) $('fonte').value = antes;
-}
-addEventListener('focus', () => { if (!gravador && !iniciando && document.activeElement !== $('fonte')) listarFontes(); });
 $('pasta').onclick = async () => { $('nomePasta').textContent = await pc.escolherPasta(); mostrarEspaco(); };
 $('abrirPasta').onclick = () => pc.abrirPasta();
 
@@ -308,48 +304,35 @@ async function gravar(aoVivo = false, peloAtalho = false) {
     const ids = aoVivo ? marcadas() : [], emPe = $('formato').value === 'pe';
     if (aoVivo && !ids.length) throw { name: '', message: 'marque pelo menos uma plataforma em Ajustes, Ao vivo.' };
     const salvar = !aoVivo || $('vivoGravar').checked;
-    const plano = usaTela && !aoVivo ? await pc.plano() : null, d = new Date(), z = n => String(n).padStart(2, '0');
+    if (usaTela && !$('semFonte').hidden) throw { name: '', message: $('semFonte').textContent };
+    const daTela = usaTela && !eAparelho($('fonte').value), plano = daTela && !aoVivo ? await pc.plano() : null, d = new Date(), z = n => String(n).padStart(2, '0');
     const base = `gravacao_${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}_${z(d.getHours())}-${z(d.getMinutes())}-${z(d.getSeconds())}`;
     if (plano?.ramLivre < 1.2e9) toast('Pouca memória RAM livre. Feche o navegador.', 'amarelo');
-    if (plano?.direto && $('direto').checked) { if (await gravarDireto(plano, base + '.mp4')) { iniciando = false; return; } encerrar(); }
+    if (plano?.direto && querDireto()) { if (await gravarDireto(plano, base + '.mp4')) { iniciando = false; return; } encerrar(); }
     motor.postMessage({ alivio: 0, soltarIA: true }); await conferirCamera();
     const fps = plano?.fps || +$('fps').value, altura = aoVivo ? Math.min(1080, +$('altura').value) : plano?.altura || +$('altura').value;
     // Live tem tamanho fixo; em pé, a altura escolhida vira a largura.
     const largo = altura * 16 / 9, fixo = aoVivo ? { vivo: true, fps, largura: emPe ? altura : largo, altura: emPe ? largo : altura } : null;
     let video, somPc = null, extra = '';
     if (usaTela) {
-      const som = $('usaSom').checked;
-      await pc.usarFonte($('fonte').value, som);
-      const pedir = audio => navigator.mediaDevices.getDisplayMedia({
-        video: { frameRate: { ideal: fps, max: fps }, height: { max: altura }, width: { max: Math.round(altura * 32 / 9) } }, audio });
-      let t;
-      try { t = await pedir(som ? SOM_PC : false); }
-      catch (e) {
-        if (!som) throw new Error('não consegui gravar essa tela ou janela. Escolha de novo na lista.');
-        await pc.usarFonte($('fonte').value, false); // sem saída de som no PC: grava só a imagem
-        t = await pedir(false).catch(() => { throw new Error('não consegui gravar essa tela ou janela. Escolha de novo na lista.'); });
-      }
-      limpar.push(() => parar(t));
-      video = t.getVideoTracks()[0]; somPc = t.getAudioTracks()[0];
-      video.addEventListener('ended', finalizar);
-      if (som && !somPc) extra = ' Atenção: não consegui pegar o som do PC.';
+      const f = await comecarFonte(fps, altura, $('usaSom').checked);
+      video = f.video; somPc = f.som || placa?.som;
+      if (f.semSom) extra = placa ? ' Atenção: não achei o som da placa. Escolha em Ajustes, Som.' : ' Atenção: não consegui pegar o som do PC.';
       // A câmera entra sempre na montagem, mesmo desligada, para poder ligar no meio da gravação.
       const c = camSaida.clone(); limpar.push(() => c.stop());
-      video = juntar(video, c, fixo || { fps });
+      video = juntar(video, c, { ...(fixo || { fps }), espera: foraDoJogo() });
     } else {
       const c = video = camSaida.clone(); limpar.push(() => c.stop());
       if (aoVivo) video = juntar(null, c, fixo);
     }
 
     const faixas = [video];
-    if (mic || somPc || aoVivo) {
+    if (mic || somPc || aoVivo || (usaTela && $('usaSom').checked)) {
       await audio();
       const destino = ctx.createMediaStreamDestination(); destino.channelCount = 2;
       const m = mudo = ctx.createGain(); m.connect(destino); ganhoMic.connect(m); ganhoPc.connect(m);
       const silencio = ctx.createConstantSource(); silencio.offset.value = 0; silencio.connect(destino); silencio.start(); // live exige faixa de som
-      const fonte = somPc && ctx.createMediaStreamSource(new MediaStream([somPc]));
-      if (fonte) fonte.connect(ganhoPc);
-      limpar.push(() => { silencio.stop(); ganhoMic.disconnect(m); ganhoPc.disconnect(m); mudo = null; if (fonte) fonte.disconnect(); });
+      limpar.push(() => { silencio.stop(); ganhoMic.disconnect(m); ganhoPc.disconnect(m); mudo = null; });
       faixas.push(destino.stream.getAudioTracks()[0]);
     }
     const mimeType = formato(faixas.length > 1), nome = `${base}.${mimeType.includes('mp4') ? 'mp4' : 'webm'}`;
@@ -375,18 +358,18 @@ async function gravar(aoVivo = false, peloAtalho = false) {
       vivo = false; tela(false); await pc.estado(false); mostrarEspaco();
       const nomeado = aoVivo ? 'A live' : 'A gravação', onde = salvar ? ` O que foi gravado até ali está em ${caminho}` : '';
       aviso(erro ? `${nomeado} parou com problema. ${explicar(erro)}${onde}` : (aoVivo ? 'Live encerrada. ' : '') + (salvar ? `Salvo em ${caminho} (${(bytes / 1e6).toFixed(1)} MB)` : ''));
-      const dicas = usaTela ? await pc.antigoParar(medida && medida.fps / fps, (performance.now() - inicio + acumulado) / 1000).catch(() => []) : [];
-      if (!dicas.length && medida && medida.fps > 8 && medida.fps < fps * .7 && performance.now() - inicio > 10000) dicas.push(`A tela chegou a só ${Math.round(medida.fps)} quadros por segundo. Se o jogo estava em movimento, limite ele a 60 fps${fps > 30 ? ' e grave em 30 fps' : ' ou grave em 720p'}.`);
+      const dicas = daTela ? await pc.antigoParar(medida && !mexeuFonte ? medida.fps / fps : null, (performance.now() - inicio + acumulado) / 1000).catch(() => []) : [];
+      if (daTela && !mexeuFonte && !dicas.length && medida && medida.fps > 8 && medida.fps < fps * .7 && performance.now() - inicio > 10000) dicas.push(`A tela chegou a só ${Math.round(medida.fps)} quadros por segundo. Se o jogo estava em movimento, limite ele a 60 fps${fps > 30 ? ' e grave em 30 fps' : ' ou grave em 720p'}.`);
       if (semVoz) dicas.push('O microfone estava ligado, mas não captou nenhum som.');
       if (dicas.length) aviso($('aviso').textContent + ' ' + dicas.join(' '));
       toast(erro ? 'A gravação parou com problema' : aoVivo ? 'Live encerrada' : 'Vídeo salvo', erro ? 'vermelho' : 'verde');
       if (fecharDepois) pc.fechar();
     };
-    r.start(1000); if (usaTela) pc.antigoComecar({ fps, altura });
+    r.start(1000); if (daTela) pc.antigoComecar({ fps, altura });
     gravador = r; vivo = aoVivo; espera = false; picoMic = 0; ficouMudo = micMudo; silenciarPc(false); acumulado = 0; inicio = performance.now();
     tela(true); aviso((extra || (aoVivo ? `Para encerrar a live, aperte ${tecla('gravar')}.` : `Gravando. Para parar, aperte ${tecla('gravar')}.`)).trim());
     $('tempo').textContent = '00:00:00'; situacao();
-    await pc.estado(true, usaTela && !extra && !aoVivo && $('minimizar').checked);
+    conferirEspera(); await pc.estado(true, daTela && !extra && !aoVivo && $('minimizar').checked);
   } catch (e) {
     encerrar(); if (aoVivo) await pc.vivoParar(); if (criou) await pc.fecharArquivo(true); vivo = false; tela(false);
     const m = /(CHAVE|SERVIDOR):(\w+)/.exec(e.message);
@@ -397,7 +380,7 @@ async function gravar(aoVivo = false, peloAtalho = false) {
 }
 function finalizar() { if (gravador && gravador.state !== 'inactive') gravador.stop(); }
 function tela(on) {
-  document.body.classList.toggle('gravando', on); document.body.classList.toggle('vivo', on && vivo); $('fonte').disabled = $('usaTela').disabled = $('usaSom').disabled = on; if (!on && !$('estados').querySelector('.falhou')) $('estados').replaceChildren();
+  document.body.classList.toggle('gravando', on); document.body.classList.toggle('vivo', on && vivo); $('fonte').disabled = on && !atual; $('usaTela').disabled = $('usaSom').disabled = on; if (!on && !$('estados').querySelector('.falhou')) $('estados').replaceChildren();
   $('opcoes').disabled = on; $('gravar').disabled = false; $('pausar').disabled = !on; $('vivo').disabled = on;
   $('gravar').firstChild.textContent = on ? (vivo ? 'Encerrar a live' : 'Parar e salvar') : 'Gravar'; $('pausar').firstChild.textContent = on && vivo ? 'Tela de espera' : 'Pausar';
   $('estado').textContent = on ? (vivo ? 'Ao vivo' : 'Gravando') : 'Pronto para gravar';
@@ -406,7 +389,7 @@ function tela(on) {
 function pausar() {
   if (!gravador) return;
   if (vivo) { // na live não dá para pausar: mostra "Já volto" e corta o som
-    espera = !espera; juntador.postMessage({ espera }); mudo.gain.value = espera ? 0 : 1;
+    espera = !espera; juntador.postMessage({ espera: espera || !!atual?.coberta }); mudo.gain.value = espera ? 0 : 1;
     $('pausar').firstChild.textContent = espera ? 'Voltar' : 'Tela de espera'; $('estado').textContent = espera ? 'Tela de espera, sem som' : 'Ao vivo';
     return;
   }
@@ -468,11 +451,12 @@ setInterval(() => {
   if (mic) { analisador.getFloatTimeDomainData(amostras); for (const v of amostras) pico = Math.max(pico, Math.abs(v)); }
   if (gravador) picoMic = Math.max(picoMic, pico);
   $('nivel').value = pico; let picoPc = 0;
-  if (gravador) { if (analisadorPc) { analisadorPc.getFloatTimeDomainData(amostras); for (const v of amostras) picoPc = Math.max(picoPc, Math.abs(v)); } if (juntador && !gravador.cair && ++vezMedida % 20 === 0) medir().then(m => { if (m) pc.antigoMedida(m.fps / +($('fps').value)); }); }
+  if (gravador || placa) { if (analisadorPc) { analisadorPc.getFloatTimeDomainData(amostras); for (const v of amostras) picoPc = Math.max(picoPc, Math.abs(v)); } if (juntador && gravador && !gravador.cair && ++vezMedida % 20 === 0) medir().then(m => { if (m) pc.antigoMedida(m.fps / +($('fps').value)); }); }
   $('nivelPc').value = picoPc;
 }, 200);
 
 (async () => {
+  if (document.readyState === 'loading') await new Promise(ok => addEventListener('DOMContentLoaded', ok, { once: true })); // espera os outros arquivos do programa
   const i = await pc.inicio();
   $('nomePasta').textContent = i.pasta; arquivos.imagem = i.imagem; arquivos.video = i.video;
   await montarPlataformas(); $('formato').onchange();

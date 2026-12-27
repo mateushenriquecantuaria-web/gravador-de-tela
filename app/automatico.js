@@ -21,7 +21,8 @@ exports.preparar = ({ janela, config, salvar, pastaVideos }) => {
     if ('monitor' in m) { monitores.get(m.vez)?.(m.monitor); monitores.delete(m.vez); }
     if (m.amostra) receber(m.amostra);
   });
-  const ritmo = () => vigia.postMessage({ passo: sessao || testando ? 2000 : 5000 });
+  let vigiando = false, vista = '', ultima = 0;
+  const ritmo = () => vigia.postMessage({ passo: vigiando ? 500 : sessao || testando ? 2000 : 5000 });
   const monitorDe = d => new Promise(ok => { const t = direto.telaFisica(d), v = ++vez; monitores.set(v, ok); setTimeout(() => ok(null), 1500); vigia.postMessage({ monitor: { x: t.x + (t.l >> 1), y: t.y + (t.a >> 1) }, vez: v }); });
 
   const assinatura = () => PROVA + '|' + pc.placas.map(p => p.nome + p.driver).join('|');
@@ -52,6 +53,10 @@ exports.preparar = ({ janela, config, salvar, pastaVideos }) => {
   }
   function receber(a) {
     amostra = a;
+    // Jogo já reconhecido continua valendo nas telas de carregamento, quando a placa descansa.
+    if (perfil.ehJogo(a)) vista = chave(a);
+    enviar('frente', { jogo: !!a.cheia && !!vista && !!a.exe && chave(a) === vista });
+    if (vigiando && sessao && Date.now() - ultima < 1900) return; ultima = Date.now();
     if (sessao) return medirSessao(a);
     const antes = jogo?.chave;
     if (perfil.ehJogo(a)) {
@@ -128,6 +133,7 @@ exports.preparar = ({ janela, config, salvar, pastaVideos }) => {
 
   const ipc = (n, f) => ipcMain.handle(n, (_, ...a) => f(...a));
   ipc('preferencias', o => { automatico = !!o.automatico; preferencias = { maximo: +o.maximo || 1080, fps: +o.fps || 30 }; mostrarJogo(); });
+  ipc('vigiar', v => { vigiando = !!v; ritmo(); });
   ipc('plano', async () => {
     if (testando) { testando.parou = true; await testando.p?.matar(); }
     if (descobrindo) await Promise.race([descobrindo, new Promise(ok => setTimeout(ok, 12000))]);

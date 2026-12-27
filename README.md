@@ -13,6 +13,9 @@ O instalador baixa cerca de 280 MB de componentes. Se aparecer "O Windows proteg
 - Grava a tela inteira ou uma janela, em 720p, 900p, 1080p ou 1440p, a 30 ou 60 fps.
 - **Gravação direta:** captura e comprime a tela dentro da placa de vídeo (AMD, Intel ou NVIDIA). A câmera é juntada ao vídeo depois que o jogo fecha. Se a placa não aceitar, usa o jeito compatível.
 - **Modo Automático:** reconhece o jogo, faz um teste rápido na primeira vez, lembra a melhor resolução de cada um e alivia a câmera se a placa de vídeo encher.
+- **Placa de captura** como imagem principal, com o som dela, para gravar ou transmitir videogame e outro PC.
+- **Fontes em tempo real:** a lista mostra o que abre e fecha, e dá para trocar a imagem no meio da live. Se a janela transmitida fechar, aparece "Já volto" até ela abrir de novo.
+- **Só o jogo:** mostra a tela só enquanto o jogo está na frente e esconde o resto.
 - Lista os vídeos gravados, com miniatura e duração, e recupera gravações interrompidas.
 - **Modo leve** para vídeo integrado (Ryzen G/GT, Intel): 30 fps e câmera tratada em tamanho menor, para sobrar mais placa de vídeo para o jogo. Liga sozinho na primeira vez, se o programa reconhecer a placa.
 - Troca o fundo da câmera por desfoque, cor, imagem ou vídeo, com IA ou pano verde.
@@ -75,6 +78,7 @@ Fora do programa instalado, as lives usam o `ffmpeg` que estiver no PATH.
 | `app/camera.js` | Recorte da pessoa e troca do fundo |
 | `app/juntar.js` | Junta a tela e a câmera |
 | `app/aovivo.js` | Envio para as plataformas |
+| `app/fontes.js` | Fontes de imagem: telas, janelas, só o jogo e placa de captura |
 | `app/painel.js`, `app/estilo.css` | Abas, prévia, lista de vídeos e gravação direta na interface |
 | `app/direto.js` | Captura e compressão dentro da placa de vídeo, e montagem da câmera depois |
 | `app/automatico.js` | Modo Automático: reconhece o PC e o jogo e coordena a gravação |

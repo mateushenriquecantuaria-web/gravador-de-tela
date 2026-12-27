@@ -48,6 +48,8 @@ meter::-webkit-meter-optimum-value{background:var(--texto);border-radius:0;trans
 .fosso{background:var(--fosso);display:grid;place-items:center;min-height:0;container-type:size}
 #palco{position:relative;width:min(100cqw,177.77cqh);aspect-ratio:16/9;overflow:hidden;background:#000}
 #fotoTela{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#placa{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#semFonte{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;background:#000;color:var(--fraco)}
 .gravando #fotoTela{opacity:.22}
 #palco::after{content:"";position:absolute;inset:0;border:2px solid transparent;pointer-events:none}.gravando #palco::after{border-color:var(--sinal)}
 #cam{position:absolute;object-fit:cover;z-index:1}#cam.espelho{transform:scaleX(-1)}#cam.pegar{cursor:crosshair}
@@ -69,7 +71,7 @@ meter::-webkit-meter-optimum-value{background:var(--texto);border-radius:0;trans
 .comando button small{font-size:13px;font-weight:400}
 #gravar{display:grid;grid-template-columns:auto auto;gap:0 12px;align-items:center;text-align:left;background:var(--texto);border-color:var(--texto);color:var(--fundo);padding:8px 20px 8px 14px;width:auto;font-size:19px;font-weight:600;line-height:1.15}
 #gravar::before{content:"";grid-row:1/3;width:24px;height:24px;border-radius:50%;border:3px solid var(--fundo);background:radial-gradient(circle,var(--fundo) 55%,transparent 60%)}
-#gravar small{color:#5b5a55}#gravar:hover:enabled{background:#fff}
+#gravar small{color:#5b5a55}body:not(.gravando) #gravar:hover:enabled{background:#fff}
 .gravando #gravar{background:var(--sinal);border-color:var(--sinal);color:#fff}.gravando #gravar::before{border-radius:3px;border-color:#fff;background:#fff;width:18px;height:18px;margin:3px}.gravando #gravar small{color:#fff}
 .gravando.vivo #gravar{color:#1d1503}.gravando.vivo #gravar::before{border-color:#1d1503;background:#1d1503}.gravando.vivo #gravar small{color:#3d2c06}
 #tempo{font-size:44px;font-weight:500;line-height:1;font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}.gravando #tempo{color:var(--sinal)}
