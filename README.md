@@ -57,6 +57,12 @@ npm start
 npm run instalador
 ```
 
+Para gerar um instalador completo, que não baixa nada, junte em uma pasta o Electron para Windows (com `electron.exe` renomeado para `GravadorDeTela.exe`) e o FFmpeg em `resources/ffmpeg.exe`, e rode depois do comando anterior:
+
+```bash
+makensis -DCOMPLETO=/caminho/da/pasta instalador.nsi
+```
+
 Fora do programa instalado, as lives usam o `ffmpeg` que estiver no PATH.
 
 | Arquivo | Função |
