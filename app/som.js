@@ -33,6 +33,22 @@ navigator.mediaDevices.addEventListener('devicechange', async () => {
   if (vigia === v && agora !== v.saida) { v.saida = agora; religarSom(); } // trocou de fone ou caixa: o som passa a sair por outro lugar
 });
 
+// Junta voz e som do PC em "saida". Se a mistura não carregar, liga os dois direto.
+let misturaPronta = null, misturador = null;
+async function misturar(saida) {
+  misturaPronta ??= ctx.audioWorklet.addModule('mistura.js').then(() => true, e => { console.warn('mistura:', e); return false; });
+  if (!await misturaPronta) { ganhoMic.connect(saida); ganhoPc.connect(saida); return () => { ganhoMic.disconnect(saida); ganhoPc.disconnect(saida); }; }
+  const n = misturador = new AudioWorkletNode(ctx, 'mistura', { numberOfInputs: 2, numberOfOutputs: 1, outputChannelCount: [2], channelCount: 2, channelCountMode: 'explicit' });
+  n.port.postMessage({ abaixar: $('abaixarJogo').checked }); n.dados = null; let avisou = false;
+  n.port.onmessage = e => {
+    n.dados = e.data; if (vigia) vigia.mistura = e.data;
+    if (e.data.eco && !avisou && mic && !micMudo && gravador) { avisou = true; toast('O microfone está pegando o som do jogo. Use fone de ouvido', 'amarelo'); }
+  };
+  ganhoMic.connect(n, 0, 0); ganhoPc.connect(n, 0, 1); n.connect(saida);
+  return () => { ganhoMic.disconnect(n); ganhoPc.disconnect(n); n.disconnect(); n.port.postMessage('fim'); if (misturador === n) misturador = null; };
+}
+$('abaixarJogo').addEventListener('change', e => misturador?.port.postMessage({ abaixar: e.target.checked }));
+
 let divisor = null, lados = null;
 function lerLados() {
   if (!divisor) { divisor = ctx.createChannelSplitter(2); ganhoPc.connect(divisor); lados = [0, 1].map(i => { const a = ctx.createAnalyser(); a.fftSize = 2048; divisor.connect(a, i); return { a, d: new Float32Array(2048) }; }); }
@@ -66,7 +82,8 @@ function resumoSom(noArquivo) {
   else if (noArquivo === false) l.push('O som do PC foi captado, mas não consegui confirmar que ele está no arquivo. Assista a um trecho antes de publicar.');
   if (v.vezes) l.push(`O som do PC caiu e foi religado ${v.vezes === 1 ? 'uma vez' : v.vezes + ' vezes'}.`);
   if (mono && !contouMono) { contouMono = true; l.push(canais === 1 || saida < 2 ? 'O som saiu em mono porque o aparelho de som do PC está em mono. Isso é comum em fone Bluetooth com o microfone dele ligado.' : 'O som do PC chegou igual dos dois lados (mono). Veja em Ajustes, Som.'); }
-  localStorage.ultimoSom = `Último vídeo (${new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}): ` + (!v.teveSom ? 'sem som do PC' : `som do PC gravado, em ${mono ? 'mono' : v.ouvindo < 20 ? 'trecho curto' : 'estéreo'}`) + `. Religado: ${v.vezes}. Canais: ${canais ?? '?'}, saída: ${saida}, diferença entre os lados: ${v.teveSom ? (db > 90 ? 'nenhuma' : -db + ' dB') : '?'}.`;
+  const x = v.mistura; if (x?.eco && mic) l.push('O microfone pegou o som do jogo pela caixa de som. O programa reduziu isso, mas com fone de ouvido fica bem melhor.');
+  localStorage.ultimoSom = `Último vídeo (${new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}): ` + (!v.teveSom ? 'sem som do PC' : `som do PC gravado, em ${mono ? 'mono' : v.ouvindo < 20 ? 'trecho curto' : 'estéreo'}`) + `. Religado: ${v.vezes}. Canais: ${canais ?? '?'}, saída: ${saida}, diferença entre os lados: ${v.teveSom ? (db > 90 ? 'nenhuma' : -db + ' dB') : '?'}. Microfone: ${!mic ? 'desligado' : `ligado, voz em ${Math.round(x?.falou || 0)} s, ${x?.eco ? 'pegando o jogo' : 'sem eco'} (${(x?.ligacao || 0).toFixed(2)})`}. Picos contidos: ${x?.picos || 0}.`;
   mostrarUltimoSom(); return l;
 }
 function mostrarUltimoSom() { $('ultimoSom').textContent = localStorage.ultimoSom || 'Depois de gravar, aparece aqui como ficou o som do PC.'; }

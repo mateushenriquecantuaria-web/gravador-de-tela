@@ -13,7 +13,7 @@ const explicar = e => ({
 }[e.name] || (/ENOSPC/.test(e.message) ? 'O disco está cheio.' : 'Erro: ' + e.message));
 
 /* ---------- ajustes que ficam salvos ---------- */
-const SALVOS = ['automatico', 'direto', 'economia', 'usaTela', 'usaMic', 'altura', 'fps', 'qualidade', 'usaSom', 'minimizar', 'ruido', 'canto', 'tamanho', 'redonda', 'espelhar', 'recorte', 'fundo', 'desfoque', 'corFundo', 'corPano', 'tolerancia', 'suavidade', 'volPc', 'volMic', 'formato', 'cortar', 'vivoGravar', 'linkChat', 'ladoChat', 'fundoChat', 'estiloChat', 'chatNoVideo', 'usaControle', 'avisosTela', 'ouvirPlaca'];
+const SALVOS = ['automatico', 'direto', 'economia', 'usaTela', 'usaMic', 'altura', 'fps', 'qualidade', 'usaSom', 'minimizar', 'ruido', 'canto', 'tamanho', 'redonda', 'espelhar', 'recorte', 'fundo', 'desfoque', 'corFundo', 'corPano', 'tolerancia', 'suavidade', 'volPc', 'volMic', 'abaixarJogo', 'formato', 'cortar', 'vivoGravar', 'linkChat', 'ladoChat', 'fundoChat', 'estiloChat', 'chatNoVideo', 'usaControle', 'avisosTela', 'ouvirPlaca'];
 const valor = el => el.type === 'checkbox' ? el.checked : el.value;
 try {
   const s = JSON.parse(localStorage.ajustes || '{}');
@@ -331,9 +331,9 @@ async function gravar(aoVivo = false, peloAtalho = false) {
     if (mic || somPc || aoVivo || (usaTela && $('usaSom').checked)) {
       await audio();
       const destino = ctx.createMediaStreamDestination(); destino.channelCount = 2;
-      const m = mudo = ctx.createGain(); atrasoSom = ctx.createDelay(1); atrasoSom.delayTime.value = usaTela ? atrasoDa(atual) / 1000 : 0; m.connect(atrasoSom).connect(destino); ganhoMic.connect(m); ganhoPc.connect(m);
+      const m = mudo = ctx.createGain(); atrasoSom = ctx.createDelay(1); atrasoSom.delayTime.value = usaTela ? atrasoDa(atual) / 1000 : 0; m.connect(atrasoSom).connect(destino); const separar = await misturar(m);
       const silencio = ctx.createConstantSource(); silencio.offset.value = 0; silencio.connect(destino); silencio.start(); // live exige faixa de som
-      limpar.push(() => { silencio.stop(); ganhoMic.disconnect(m); ganhoPc.disconnect(m); mudo = atrasoSom = null; });
+      limpar.push(() => { silencio.stop(); separar(); mudo = atrasoSom = null; });
       faixas.push(destino.stream.getAudioTracks()[0]);
     }
     const mimeType = formato(faixas.length > 1), nome = `${base}.${mimeType.includes('mp4') ? 'mp4' : 'webm'}`;

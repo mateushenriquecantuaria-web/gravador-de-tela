@@ -1,10 +1,12 @@
 {
-  "versao": "2.4.1",
+  "versao": "2.4.2",
   "motor": "45.8.2",
-  "arquivo": "app-2.4.1.asar.gz",
-  "tamanho": 4865130,
-  "sha256": "216f73337bf7cd4dab6c6e269b64714fdbf86cc55d501fb08a34920deafcaacf",
+  "arquivo": "app-2.4.2.asar.gz",
+  "tamanho": 4867846,
+  "sha256": "5ee5d7e0570c9d98557ea63abc56b6913370674df78cf7eadee401c30ff520ac",
   "novidades": [
-    "Imagem mais lisa: o vídeo não pula mais imagens do jogo por falta de compasso"
+    "Som mais limpo: não estoura nos momentos altos",
+    "Microfone sem o eco do jogo que sai pela caixa de som",
+    "O jogo abaixa enquanto você fala"
   ]
 }

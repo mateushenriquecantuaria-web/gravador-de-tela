@@ -117,9 +117,9 @@ async function gravarDireto(plano, nome) {
   await audio();
   const pego = $('usaSom').checked ? await pegarSom() : null, somPc = pego?.faixa || null, destino = ctx.createMediaStreamDestination(); destino.channelCount = 2;
   const m = mudo = ctx.createGain(), silencio = ctx.createConstantSource(), fonte = somPc && ctx.createMediaStreamSource(new MediaStream([somPc])), c = camSaida.clone();
-  m.connect(destino); ganhoMic.connect(m); ganhoPc.connect(m); silencio.offset.value = 0; silencio.connect(destino); silencio.start(); if (fonte) fonte.connect(ganhoPc);
+  m.connect(destino); const separar = await misturar(m); silencio.offset.value = 0; silencio.connect(destino); silencio.start(); if (fonte) fonte.connect(ganhoPc);
   const som = { faixa: somPc, no: fonte, alvo: ganhoPc, extra: pego?.parar }; if ($('usaSom').checked) usarSom(som);
-  limpar.push(() => { silencio.stop(); ganhoMic.disconnect(m); ganhoPc.disconnect(m); mudo = null; soltarSom(som); c.stop(); motor.postMessage({ fixo: false, alivio: 0 }); });
+  limpar.push(() => { silencio.stop(); separar(); mudo = null; soltarSom(som); c.stop(); motor.postMessage({ fixo: false, alivio: 0 }); });
   const stream = new MediaStream([c, ...destino.stream.getAudioTracks()]);
   let r = null, fila = Promise.resolve(), erro = null, ordem = Promise.resolve();
   // Câmera e som vão para um arquivo à parte, que começa um pouco antes da tela.
