@@ -161,7 +161,7 @@ const SOM_PC = { echoCancellation: false, noiseSuppression: false, autoGainContr
 /* ---------- microfone ---------- */
 function audio() {
   if (!ctx) {
-    ctx = new AudioContext(); ganhoMic = ctx.createGain(); ganhoPc = ctx.createGain();
+    ctx = new AudioContext({ sampleRate: 48000 }); ganhoMic = ctx.createGain(); ganhoPc = ctx.createGain();
     analisador = ctx.createAnalyser(); ganhoMic.connect(analisador); analisadorPc = ctx.createAnalyser(); ganhoPc.connect(analisadorPc);
     ganhoMic.gain.value = +$('volMic').value; ganhoPc.gain.value = +$('volPc').value;
   }
@@ -337,12 +337,13 @@ async function gravar(aoVivo = false, peloAtalho = false) {
       faixas.push(destino.stream.getAudioTracks()[0]);
     }
     const mimeType = formato(faixas.length > 1), nome = `${base}.${mimeType.includes('mp4') ? 'mp4' : 'webm'}`;
+    const somNoArquivo = faixas.length > 1 && mimeType.includes('mp4') ? mimeType.includes('mp4a') ? 'aac' : 'opus' : null;
     if (aoVivo && !mimeType.includes('mp4')) throw new Error('este PC não consegue comprimir o vídeo no formato das lives (H.264).');
     const r = new MediaRecorder(new MediaStream(faixas), { mimeType, audioBitsPerSecond: 160000,
       videoBitsPerSecond: aoVivo ? Math.round(altura / 720 * 3e6 * (fps === 60 ? 4 / 3 : 1)) : taxa(),
       ...(aoVivo ? { videoKeyFrameIntervalDuration: 2000 } : {}) });
-    if (aoVivo) { $('estados').replaceChildren(); await pc.vivoComecar(ids); }
-    const caminho = salvar ? await pc.criarArquivo(nome, fps) : ''; criou = salvar;
+    if (aoVivo) { $('estados').replaceChildren(); await pc.vivoComecar(ids, somNoArquivo); }
+    const caminho = salvar ? await pc.criarArquivo(nome, fps, somNoArquivo) : ''; criou = salvar;
     let fila = Promise.resolve(), erro = null, bytes = 0;
     r.ondataavailable = e => {
       if (!e.data.size) return;

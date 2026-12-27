@@ -1,7 +1,7 @@
 // Processo principal: janela, atalhos, captura da tela e gravação no disco.
 const { app, BrowserWindow, ipcMain, session, desktopCapturer, dialog, protocol, net, shell, nativeImage, powerSaveBlocker, Menu } = require('electron');
 const path = require('path'), os = require('os'), fs = require('fs'), { pathToFileURL } = require('url');
-const aovivo = require('./aovivo.js'), Ritmo = require('./ritmo.js'), jogo = require('./jogo.js'), automatico = require('./automatico.js'), atualizar = require('./atualizar.js');
+const aovivo = require('./aovivo.js'), Ritmo = require('./ritmo.js'), jogo = require('./jogo.js'), automatico = require('./automatico.js'), atualizar = require('./atualizar.js'), faixaSom = require('./faixasom.js');
 
 app.setAppUserModelId('br.gravador.tela');
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
@@ -72,6 +72,8 @@ function iniciar() {
   jogo.preparar({ janela, config, salvar: salvarConfig });
   auto = automatico.preparar({ janela, config, salvar: salvarConfig, pastaVideos });
   atualizar.preparar({ janela, ocupado: () => gravando || auto.ocupado(), fechar: () => { podeFechar = true; janela.close(); } });
+  // Vídeos que saíram com o som escondido são consertados ao abrir o programa.
+  setTimeout(async () => { if (gravando) return; const n = await faixaSom.consertarPasta(pastaVideos()); if (n && !janela.isDestroyed()) janela.webContents.send('consertados', n); }, 3000);
   ipcMain.handle('inicio', () => ({ novidade: atualizar.abriu(), pasta: pastaVideos(), imagem: nomeDe('imagem'), video: nomeDe('video') }));
 }
 // Telas e janelas em buscas separadas: se a de janelas travar, as telas continuam funcionando.
@@ -120,18 +122,18 @@ ipcMain.handle('espaco-livre', async () => {
   let p = pastaVideos(); while (!fs.existsSync(p) && path.dirname(p) !== p) p = path.dirname(p);
   try { const s = await fs.promises.statfs(p); return s.bavail * s.bsize; } catch { return null; }
 });
-ipcMain.handle('criar-arquivo', async (_, nome, fps) => {
+ipcMain.handle('criar-arquivo', async (_, nome, fps, som) => {
   fs.mkdirSync(pastaVideos(), { recursive: true });
   const caminho = path.join(pastaVideos(), path.basename(nome));
   const fluxo = fs.createWriteStream(caminho, { flags: 'wx' });
   await new Promise((ok, falha) => { fluxo.once('open', ok); fluxo.once('error', falha); });
   fluxo.on('error', () => {}); // o erro chega pelo retorno de cada escrita
-  arquivo = { fluxo, caminho, ritmo: new Ritmo(fps === 60 ? 60 : 30) };
+  arquivo = { fluxo, caminho, ritmo: new Ritmo(fps === 60 ? 60 : 30), inicio: new faixaSom.Inicio(som) };
   return caminho;
 });
 ipcMain.handle('escrever', (_, dados) => new Promise((ok, falha) => {
   if (!arquivo) return falha(new Error('o arquivo não está aberto.'));
-  arquivo.fluxo.write(arquivo.ritmo.processar(Buffer.from(dados)), e => e ? falha(e) : ok());
+  arquivo.fluxo.write(arquivo.ritmo.processar(arquivo.inicio.processar(Buffer.from(dados))), e => e ? falha(e) : ok());
 }));
 ipcMain.handle('fechar-arquivo', async (_, apagar) => {
   if (!arquivo) return;

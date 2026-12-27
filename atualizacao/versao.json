@@ -1,11 +1,11 @@
 {
-  "versao": "2.3.1",
+  "versao": "2.3.2",
   "motor": "45.8.2",
-  "arquivo": "app-2.3.1.asar.gz",
-  "tamanho": 4857260,
-  "sha256": "58c905ea3a55c2db5f6628a188c6c2bd693c6eb308125a8d49a06bbfce40dcf9",
+  "arquivo": "app-2.3.2.asar.gz",
+  "tamanho": 4861522,
+  "sha256": "a103c4c18706961fb758d1b97365e4afd26184279514f5ab14b03d0648f319fb",
   "novidades": [
-    "Corrige os quadros perdidos em Só o jogo: a imagem volta a ficar lisa",
-    "Corrige o tempo do vídeo gravado sem câmera"
+    "Corrige vídeos que saíam sem som quando o PC estava ocupado",
+    "Recupera sozinho o som dos vídeos que já saíram mudos"
   ]
 }

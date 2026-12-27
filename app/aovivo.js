@@ -1,6 +1,6 @@
 // Envio ao vivo: um FFmpeg por plataforma, todos usando o mesmo vídeo já comprimido.
 const { ipcMain, safeStorage, shell, app } = require('electron');
-const { spawn } = require('child_process'), path = require('path'), fs = require('fs');
+const { spawn } = require('child_process'), path = require('path'), fs = require('fs'), { Inicio } = require('./faixasom.js');
 
 const PADRAO = {
   youtube: 'rtmps://a.rtmps.youtube.com:443/live2', twitch: 'rtmp://ingest.global-contribute.live-video.net/app',
@@ -20,7 +20,7 @@ const chaveDe = id => { try { const c = ler()[id]?.chave; return c ? safeStorage
 const limpar = t => t.replace(/[^\x21-\x7e]|["'`<>]/g, '');
 const urlDe = id => ler()[id]?.url || PADRAO[id];
 
-let destinos = [], inicio = null, coletando = [], sobra = Buffer.alloc(0);
+let destinos = [], inicio = null, coletando = [], sobra = Buffer.alloc(0), comeco = null;
 
 class Destino {
   constructor(id) { this.id = id; this.falhas = 0; this.jaFoi = false; this.fim = false; this.ligar(); }
@@ -95,14 +95,14 @@ exports.preparar = enviarParaJanela => {
     return !!chaveDe(id);
   });
   ipcMain.handle('pagina-da-chave', (_, id) => { if (Object.hasOwn(PAGINAS, id)) shell.openExternal(PAGINAS[id]); });
-  ipcMain.handle('vivo-comecar', async (_, ids) => {
-    await pararTudo(); inicio = null; coletando = []; sobra = Buffer.alloc(0);
+  ipcMain.handle('vivo-comecar', async (_, ids, som) => {
+    await pararTudo(); inicio = null; coletando = []; sobra = Buffer.alloc(0); comeco = new Inicio(som);
     for (const id of ids) {
       if (!valido(id) || !/^rtmps?:\/\/[^\s]+$/i.test(urlDe(id))) throw new Error('SERVIDOR:' + id);
       if (id !== 'outra' && !chaveDe(id)) throw new Error('CHAVE:' + id);
     }
     destinos = ids.map(id => new Destino(id));
   });
-  ipcMain.handle('vivo-dados', (_, d) => { receber(Buffer.from(d)); return destinos.length > 0 && destinos.every(x => x.morto); });
+  ipcMain.handle('vivo-dados', (_, d) => { receber(comeco.processar(Buffer.from(d))); return destinos.length > 0 && destinos.every(x => x.morto); });
   ipcMain.handle('vivo-parar', pararTudo);
 };
