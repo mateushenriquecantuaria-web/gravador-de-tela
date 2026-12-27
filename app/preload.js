@@ -1,7 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 const chamar = nome => (...a) => ipcRenderer.invoke(nome, ...a);
 contextBridge.exposeInMainWorld('pc', {
-  inicio: chamar('inicio'), fontes: chamar('fontes'), usarFonte: chamar('usar-fonte'),
+  inicio: chamar('inicio'), fontes: chamar('fontes'), usarFonte: chamar('usar-fonte'), abrirJanela: chamar('abrir-janela'),
   escolherFundo: chamar('escolher-fundo'), escolherPasta: chamar('escolher-pasta'), abrirPasta: chamar('abrir-pasta'),
   criarArquivo: chamar('criar-arquivo'), escrever: chamar('escrever'), fecharArquivo: chamar('fechar-arquivo'),
   espacoLivre: chamar('espaco-livre'), estado: chamar('estado'), fechar: chamar('fechar'),

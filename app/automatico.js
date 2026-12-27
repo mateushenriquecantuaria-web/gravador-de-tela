@@ -18,11 +18,13 @@ exports.preparar = ({ janela, config, salvar, pastaVideos }) => {
       Object.assign(pc, m.pc); const i = pc.placas.find(p => p.integrada);
       pc.integrada = !!i && pc.placas.length === 1; pc.memoria = pc.integrada ? i.memoria : 0; soube();
     }
+    if (m.janelas) { monitores.get(m.vez)?.(m.janelas); monitores.delete(m.vez); }
     if ('monitor' in m) { monitores.get(m.vez)?.(m.monitor); monitores.delete(m.vez); }
     if (m.amostra) receber(m.amostra);
     if (m.frente) avisarFrente(m.frente);
   });
-  let vigiando = false, vista = '', ultima = 0;
+  let vigiando = false, vista = '', ultima = 0; const cheios = new Set(); // programas já vistos em tela cheia
+  const perguntar = m => new Promise(ok => { const v = ++vez; monitores.set(v, ok); setTimeout(() => { monitores.delete(v); ok(null); }, 1500); vigia.postMessage({ ...m, vez: v }); });
   const ritmo = () => vigia.postMessage({ passo: vigiando ? 500 : sessao || testando ? 2000 : 5000 });
   const monitorDe = d => new Promise(ok => { const t = direto.telaFisica(d), v = ++vez; monitores.set(v, ok); setTimeout(() => ok(null), 1500); vigia.postMessage({ monitor: { x: t.x + (t.l >> 1), y: t.y + (t.a >> 1) }, vez: v }); });
 
@@ -57,6 +59,7 @@ exports.preparar = ({ janela, config, salvar, pastaVideos }) => {
     amostra = a;
     // Jogo já reconhecido continua valendo nas telas de carregamento, quando a placa descansa.
     if (perfil.ehJogo(a)) vista = chave(a);
+    if (perfil.podeSerJogo(a)) cheios.add(chave(a));
     avisarFrente(a);
     if (vigiando && sessao && Date.now() - ultima < 1900) return; ultima = Date.now();
     if (sessao) return medirSessao(a);
@@ -233,8 +236,20 @@ exports.preparar = ({ janela, config, salvar, pastaVideos }) => {
   if (direto.TESTE) process.on('amostra', receber); // só nos testes, fora do programa instalado
   descobrir();
   app.on('before-quit', () => { fila.parar(); });
+  const numero = id => +String(id).split(':')[1];
   return {
     minis,
+    // Diz, de cada janela, se ela ainda existe, se está minimizada e se é o jogo.
+    async janelas(ids) {
+      const r = direto.TESTE ? global.janelasTeste || {} : await perguntar({ janelas: ids.map(numero) }); if (!r) return null;
+      return Object.fromEntries(ids.map(id => { const j = r[numero(id)], c = j && chave(j); return [id, j && { minimizada: j.minimizada, jogo: !!c && c === vista, cheio: cheios.has(c) }]; }));
+    },
+    // Janela minimizada escolhida na lista: se for jogo, passa a valer como "Só o jogo"; senão, volta da barra de tarefas.
+    async abrirJanela(id) {
+      const r = direto.TESTE ? global.janelasTeste || {} : await perguntar({ janelas: [numero(id)] }), j = r?.[numero(id)]; if (!j) return '';
+      if (chave(j) === vista || cheios.has(chave(j))) { vista = chave(j); return 'jogo'; }
+      if (j.minimizada) vigia.postMessage({ mostrar: numero(id) }); return id;
+    },
     // A janela travou ou fechou: encerra a captura e deixa as partes prontas para montar depois.
     interromper() { const s = sessao; sessao = null; if (s?.segs) { guardar(s); s.p?.parar(); s.som?.end(); setTimeout(() => { fila.carregar(raiz(), sessao?.pasta); fila.andar(); }, 3000); } }
   };

@@ -76,14 +76,21 @@ function iniciar() {
 // Telas e janelas em buscas separadas: se a de janelas travar, as telas continuam funcionando.
 function buscar(tipo, foto) {
   return Promise.race([desktopCapturer.getSources({ types: [tipo], thumbnailSize: foto ? { width: 256, height: 144 } : { width: 0, height: 0 } }),
-    new Promise(ok => setTimeout(ok, 3000, []))]).catch(() => []);
+    new Promise(ok => setTimeout(ok, 3000, null))]).catch(() => null);
 }
+let conhecidas = new Map(); // janelas já vistas: a busca do Windows pula as minimizadas e falha quando a placa está cheia
 const nomeDe = t => config[t] && fs.existsSync(config[t]) ? path.basename(config[t]) : '';
 
 ipcMain.handle('fontes', async (_, foto) => { // com foto só enquanto a pessoa está escolhendo
   const minha = janela.getMediaSourceId();
-  const l = (await Promise.all([buscar('screen', foto), buscar('window', foto)])).flat();
-  return l.filter(f => f.id !== minha && f.name).map(f => ({ id: f.id, nome: f.name, tela: f.display_id, foto: foto && !f.thumbnail.isEmpty() ? 'data:image/jpeg;base64,' + f.thumbnail.toJPEG(70).toString('base64') : '' }));
+  const [telas, janelas] = await Promise.all([buscar('screen', foto), buscar('window', foto)]);
+  const limpa = f => ({ id: f.id, nome: f.name, tela: f.display_id, foto: foto && !f.thumbnail.isEmpty() ? 'data:image/jpeg;base64,' + f.thumbnail.toJPEG(70).toString('base64') : '' });
+  const achadas = (janelas || []).filter(f => f.id !== minha && f.name).map(limpa), ids = new Set(achadas.map(f => f.id));
+  const antigas = [...conhecidas.values()].filter(f => !ids.has(f.id)), estado = await auto.janelas([...ids, ...antigas.map(f => f.id)]);
+  // Quem não veio na busca continua na lista enquanto a janela existir.
+  const juntas = [...achadas.map(f => ({ ...f, foto: f.foto || conhecidas.get(f.id)?.foto || '' })), ...antigas.filter(f => estado ? estado[f.id] : !janelas)].map(f => ({ ...f, minimizada: false, ...estado?.[f.id] }));
+  conhecidas = new Map(juntas.map(f => [f.id, f]));
+  return [...(telas || []).map(limpa), ...juntas.sort((a, b) => a.nome.localeCompare(b.nome))];
 });
 // Foto do que vai ser gravado, para a prévia. Só é pedida com a janela na frente e sem gravar.
 ipcMain.handle('foto', async (_, id) => {
@@ -91,6 +98,7 @@ ipcMain.handle('foto', async (_, id) => {
   const f = await Promise.race([desktopCapturer.getSources({ types: [String(id).split(':')[0] === 'window' ? 'window' : 'screen'], thumbnailSize: { width: 960, height: 540 } }), new Promise(ok => setTimeout(ok, 3000, []))]).catch(() => []);
   const i = f.find(x => x.id === id)?.thumbnail; return i && !i.isEmpty() ? new Uint8Array(i.toJPEG(75)) : null;
 });
+ipcMain.handle('abrir-janela', (_, id) => auto.abrirJanela(id));
 ipcMain.handle('usar-fonte', (_, id, som) => { fonteId = id; comSom = som; });
 ipcMain.handle('escolher-fundo', async (_, tipo) => {
   if (tipo !== 'imagem' && tipo !== 'video') return '';

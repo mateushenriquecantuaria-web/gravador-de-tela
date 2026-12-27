@@ -52,6 +52,8 @@ function ligar() {
     monitor: u.func('int __stdcall GetMonitorInfoW(uintptr_t h, _Inout_ MON *m)'),
     abrir: n.func('uintptr_t __stdcall OpenProcess(uint32 a, int b, uint32 pid)'), fechar: n.func('int __stdcall CloseHandle(uintptr_t h)'),
     caminho: n.func('int __stdcall QueryFullProcessImageNameW(uintptr_t h, uint32 m, void *t, _Inout_ uint32 *n)'),
+    existe: u.func('int __stdcall IsWindow(uintptr_t h)'), visivel: u.func('int __stdcall IsWindowVisible(uintptr_t h)'), minimizada: u.func('int __stdcall IsIconic(uintptr_t h)'),
+    mostrar: u.func('int __stdcall ShowWindowAsync(uintptr_t h, int n)'),
     bios: n.func('uint32 __stdcall GetSystemFirmwareTable(uint32 p, uint32 id, void *b, uint32 n)')
   };
   const texto = (b, n) => b.toString('utf16le', 0, n * 2);
@@ -69,6 +71,12 @@ function ligar() {
     const m = { tam: 40, tela: { e: 0, c: 0, d: 0, b: 0 }, util: { e: 0, c: 0, d: 0, b: 0 }, marcas: 0 }; f.monitor(f.monitorDe(h, 2), m);
     const b = Buffer.alloc(512), t = m.tela;
     return { pid: pid[0], exe: nomeDo(pid[0]), titulo: texto(b, Math.max(0, f.titulo(h, b, 255))), cheia: t.d > t.e && r.e <= t.e && r.c <= t.c && r.d >= t.d && r.b >= t.b };
+  }
+  let oculta = () => false; // programa da loja fechado deixa uma janela escondida para trás
+  try { const d = k.load('dwmapi.dll').func('int __stdcall DwmGetWindowAttribute(uintptr_t h, uint32 a, _Out_ uint32 *v, uint32 n)'); oculta = h => { const v = [0]; return d(h, 14, v, 4) === 0 && !!v[0]; }; } catch {}
+  function janela(h) {
+    if (!f.existe(h) || !f.visivel(h) || oculta(h)) return null;
+    const pid = [0]; f.pidDe(h, pid); return { exe: nomeDo(pid[0]), minimizada: !!f.minimizada(h) };
   }
   // Contadores de desempenho, com o nome em inglês para funcionar em qualquer idioma do Windows.
   let ler = () => [];
@@ -88,7 +96,7 @@ function ligar() {
     }
   } catch {}
   return {
-    frente, ler,
+    frente, ler, janela, mostrar: h => f.mostrar(h, 4), // 4: volta da barra de tarefas sem passar na frente
     monitorEm: (x, y) => String(f.monitorEm({ x, y }, 2)),
     pentes() { const n = f.bios(0x52534D42, 0, null, 0); if (!n) return null; const b = Buffer.alloc(n); f.bios(0x52534D42, 0, b, n); return contarPentes(b); }
   };
@@ -123,6 +131,8 @@ if (parentPort) {
   parentPort.on('message', m => {
     if ('rapido' in m && s) { clearInterval(rapido); rapido = null; ultima = ''; if (m.rapido) rapido = setInterval(conferir, 40); }
     if (m.passo && m.passo !== passo) { passo = m.passo; if (s) { clearTimeout(hora); hora = setTimeout(medir, passo); } }
+    if (m.janelas) { const r = {}; for (const h of m.janelas) try { r[h] = s && s.janela(h); } catch {} responder({ janelas: r, vez: m.vez }); }
+    if (m.mostrar && s) try { s.mostrar(m.mostrar); } catch {}
     if (m.monitor) { let v = null; try { v = s && s.monitorEm(m.monitor.x, m.monitor.y); } catch {} responder({ monitor: v, vez: m.vez }); }
   });
 }

@@ -16,7 +16,7 @@ O instalador baixa cerca de 280 MB de componentes. Se aparecer "O Windows proteg
 - **Placa de captura** como imagem principal, com o som dela, para gravar ou transmitir videogame e outro PC.
 - **Fontes em tempo real:** a lista mostra o que abre e fecha, e dá para trocar a imagem no meio da live. Se a janela transmitida fechar, aparece "Já volto" até ela abrir de novo.
 - **Só o jogo:** mostra a tela só enquanto o jogo está na frente. Na live, fora do jogo aparece "Já volto"; na gravação, esse trecho fica de fora do vídeo.
-- **Escolha com miniaturas:** o painel da imagem mostra na hora o que abriu e fechou, também durante a live.
+- **Escolha com miniaturas:** o painel da imagem mostra na hora o que abriu e fechou, também durante a live. Jogo e programa minimizados continuam na lista.
 - **Para o YouTube:** cria uma cópia em 1440p do vídeo gravado, sem mexer no original.
 - Lista os vídeos gravados, com miniatura e duração, e recupera gravações interrompidas.
 - **Modo leve** para vídeo integrado (Ryzen G/GT, Intel): 30 fps e câmera tratada em tamanho menor, para sobrar mais placa de vídeo para o jogo. Liga sozinho na primeira vez, se o programa reconhecer a placa.

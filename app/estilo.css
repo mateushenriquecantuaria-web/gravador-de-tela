@@ -115,3 +115,4 @@ dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 18px;margin:12p
 #grade .quadro{aspect-ratio:16/9;background:var(--fosso) center/contain no-repeat;border:2px solid var(--linha);display:grid;place-items:center;color:var(--fraco);font-size:14px}
 #grade button:hover .quadro{border-color:#8b8d90}#grade button[aria-pressed=true] .quadro{border-color:var(--texto)}
 #grade button>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-right:4px}
+#grade .minimizada .quadro{opacity:.45}

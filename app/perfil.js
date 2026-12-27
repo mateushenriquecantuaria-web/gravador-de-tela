@@ -17,7 +17,8 @@ function inicial(d, pc) {
   const i = d.findIndex(x => x.altura <= alvo); return i < 0 ? d.length - 1 : i;
 }
 const indice = (d, p) => { const i = d.findIndex(x => x.altura === p.altura && x.fps === p.fps); return i >= 0 ? i : Math.max(0, d.findIndex(x => x.altura <= p.altura)); };
-const ehJogo = a => !!a && a.cheia && !!a.exe && !IGNORAR.test(a.exe) && a.gpuJogo >= 20;
+const podeSerJogo = a => !!a && a.cheia && !!a.exe && !IGNORAR.test(a.exe);
+const ehJogo = a => podeSerJogo(a) && a.gpuJogo >= 20;
 
 // Aprende com a gravação que terminou. "entregue" vai de 0 a 1: quanto do ritmo pedido chegou de verdade.
 function aprender(perfil, d, m) {
@@ -52,4 +53,4 @@ function resumo(m, pc) {
   if (pc.ramLivre < 1.5e9) l.push('A memória RAM estava quase cheia. Feche o navegador antes de jogar.');
   return l;
 }
-module.exports = { degraus, inicial, indice, ehJogo, aprender, escolher, Alivio, resumo };
+module.exports = { degraus, inicial, indice, ehJogo, podeSerJogo, aprender, escolher, Alivio, resumo };

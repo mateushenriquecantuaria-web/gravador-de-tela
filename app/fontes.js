@@ -16,24 +16,26 @@ function parecida(janelas, nome) { return janelas.find(j => j.nome === nome) || 
 const listarFontes = () => listando ??= atualizarLista().finally(() => { listando = null; });
 async function atualizarLista() {
   const s = $('fonte'), aberto = escolhaAberta(), [l, cams] = await Promise.all([pc.fontes(aberto), aparelhos()]);
-  if (!l.length) return; // busca falhou
+  if (!l.some(f => !eJanela(f.id))) return; // busca falhou: fica a lista anterior
   const telas = l.filter(f => !eJanela(f.id)), janelas = l.filter(f => eJanela(f.id)), itens = [];
   telas.forEach((f, i) => itens.push({ id: f.id, texto: telas.length > 1 ? 'Tela inteira ' + (i + 1) : 'Tela inteira', tela: f.tela }));
-  if (frente && telas.length) itens.push({ id: 'jogo', texto: 'Só o jogo (esconde o resto)' });
+  const soJogo = nomeJogo ? `Só o jogo: ${nomeJogo}` : 'Só o jogo (esconde o resto)';
+  if (frente || nomeJogo) itens.push({ id: 'jogo', texto: soJogo });
   for (const [i, d] of cams.entries()) itens.push({ id: 'aparelho:' + d.deviceId, texto: (ePlaca(d) ? 'Placa de captura: ' : 'Aparelho de vídeo: ') + (nomeAparelho(d) || i + 1) });
-  for (const f of janelas) itens.push({ id: f.id, texto: 'Janela: ' + f.nome.slice(0, 60), nome: f.nome });
+  // O jogo aparece uma vez só, em "Só o jogo", e não some quando o Alt+Tab minimiza ele.
+  for (const f of janelas) if (!f.jogo || f.id === escolhida || !frente) itens.push({ id: f.id, texto: 'Janela: ' + f.nome.slice(0, 60) + (f.minimizada ? ' (minimizada)' : ''), nome: f.nome, minimizada: f.minimizada });
   if (!escolhida) escolhida = telas[0]?.id || itens[0].id;
   let item = itens.find(x => x.id === escolhida);
   if (!item && eJanela(escolhida)) { // fechou e abriu de novo: é a mesma janela com outro número
     const j = janelas.length && parecida(janelas, nomeEscolhida); if (j) { escolhida = j.id; item = itens.find(x => x.id === j.id); }
   }
-  const sumida = !item; // continua na lista, para não trocar sozinho para a tela inteira e mostrar o que não devia
-  if (sumida) itens.push(item = { id: escolhida, texto: escolhida === 'jogo' ? 'Só o jogo (esconde o resto)' : eAparelho(escolhida) ? 'Placa de captura desconectada' : (nomeEscolhida || 'Janela').slice(0, 50) + ' (fechada ou minimizada)', nome: nomeEscolhida });
+  const sumida = !item || !!item.minimizada; // continua na lista, para não trocar sozinho para a tela inteira e mostrar o que não devia
+  if (!item) itens.push(item = { ausente: true, id: escolhida, texto: escolhida === 'jogo' ? soJogo : eAparelho(escolhida) ? 'Placa de captura desconectada' : (nomeEscolhida || 'Janela').slice(0, 50) + ' (fechada ou minimizada)', nome: nomeEscolhida });
   if (item.nome) nomeEscolhida = item.nome;
-  if (aberto && escolhaAberta()) mostrarGrade(itens, l, sumida);
+  if (aberto && escolhaAberta()) mostrarGrade(itens, l);
   const nova = JSON.stringify(itens);
   if (s.dataset.lista !== nova) {
-    s.dataset.lista = nova; s.replaceChildren(...itens.map(x => { const o = new Option(x.texto, x.id); if (x.tela !== undefined) o.dataset.tela = x.tela; return o; }));
+    s.dataset.lista = nova; s.replaceChildren(...itens.map(x => { const o = new Option(x.texto, x.id); if (x.tela !== undefined) o.dataset.tela = x.tela; if (x.nome) o.dataset.nome = x.nome; return o; }));
   }
   if (s.value !== escolhida) { s.value = escolhida; tirarFoto(); }
   $('semFonte').hidden = !sumida || !!gravador; $('semFonte').textContent = eAparelho(escolhida) ? 'Conecte a placa de captura.' : 'Essa janela está fechada ou minimizada. Quando ela voltar, aparece aqui sozinha.';
@@ -42,7 +44,8 @@ async function atualizarLista() {
   if (atual && vivo) await acompanharLive(sumida);
 }
 // A cada segundo com a escolha aberta; senão, a cada dois, e só quando faz falta, para não pesar no jogo.
-let batida = 0;
+let batida = 0, nomeJogo = '';
+pc.ouvir('jogo', j => { const n = j?.nome || ''; if (n !== nomeJogo) { nomeJogo = n; if (!iniciando) listarFontes().catch(() => {}); } });
 setInterval(() => {
   if (iniciando || (!escolhaAberta() && ++batida % 2)) return;
   if (gravador ? atual && (eJanela(escolhida) || esperandoFonte || escolhaAberta() || document.hasFocus()) : janelaVisivel) listarFontes().catch(() => {});
@@ -51,18 +54,24 @@ setInterval(() => {
 /* ---------- escolher com miniaturas ---------- */
 const escolhaAberta = () => $('escolher').matches(':popover-open');
 const cartoes = new Map();
-function mostrarGrade(itens, fontes, sumida) {
+function mostrarGrade(itens, fontes) {
   const foto = Object.fromEntries(fontes.map(f => [f.id, f.foto])), tela = fontes.find(f => !eJanela(f.id))?.foto;
   for (const [id, b] of cartoes) if (!itens.some(x => x.id === id)) { b.remove(); cartoes.delete(id); }
   for (const x of itens) {
     let b = cartoes.get(x.id);
     if (!b) {
       b = document.createElement('button'); const q = document.createElement('span'); q.className = 'quadro'; b.append(q, document.createElement('span')); cartoes.set(x.id, b); $('grade').append(b);
-      b.onclick = () => { $('escolher').hidePopover(); if ($('fonte').value === x.id || ![...$('fonte').options].some(o => o.value === x.id)) return; $('fonte').value = x.id; $('fonte').dispatchEvent(new Event('change')); };
+      b.onclick = async () => {
+        const id = b.item.minimizada ? await pc.abrirJanela(x.id) : x.id; $('escolher').hidePopover();
+        if (!id || $('fonte').value === id || ![...$('fonte').options].some(o => o.value === id)) return;
+        $('fonte').value = id; $('fonte').dispatchEvent(new Event('change'));
+        if (id === 'jogo' && x.id !== id) toast('Vou mostrar só o jogo', 'verde');
+      };
     }
+    b.item = x; b.classList.toggle('minimizada', !!x.minimizada);
     const u = x.id === 'jogo' ? tela : foto[x.id], [q, n] = b.children, nome = x.texto.replace(/^Janela: /, '');
     if (u) q.style.backgroundImage = `url(${u})`; q.textContent = u ? '' : eAparelho(x.id) ? 'Imagem da placa' : 'Sem prévia';
-    n.textContent = b.title = nome; b.disabled = sumida && x.id === escolhida; b.setAttribute('aria-pressed', x.id === escolhida);
+    n.textContent = b.title = nome; b.disabled = !!x.ausente; b.setAttribute('aria-pressed', x.id === escolhida);
   }
 }
 function abrirEscolha(e) {
@@ -78,7 +87,7 @@ navigator.mediaDevices.addEventListener('devicechange', () => { if (!iniciando) 
 pc.aoMudarPrevia(v => { janelaVisivel = v; if (v && !gravador && !iniciando) listarFontes(); });
 
 $('fonte').addEventListener('change', async () => {
-  escolhida = $('fonte').value; const o = $('fonte').selectedOptions[0]; nomeEscolhida = o.text.replace(/^Janela: /, '');
+  escolhida = $('fonte').value; const o = $('fonte').selectedOptions[0]; nomeEscolhida = o.dataset.nome || o.text;
   if (eAparelho(escolhida) || escolhida === 'jogo') localStorage.fonteFixa = escolhida; else delete localStorage.fonteFixa;
   mostrarFonte();
   try { if (eAparelho(escolhida)) await abrirPlaca(); else if (!atual) fecharPlaca(); if (atual) await trocarFonte(); if (!eAparelho(escolhida)) fecharPlaca(); } catch (e) { aviso(explicar(e)); }
