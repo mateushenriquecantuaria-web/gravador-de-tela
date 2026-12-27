@@ -15,8 +15,8 @@ const programa = n => { const p = n.split(/ [-–—] /); return p.length > 1 ? 
 function parecida(janelas, nome) { return janelas.find(j => j.nome === nome) || (programa(nome) && janelas.find(j => programa(j.nome) === programa(nome))); }
 const listarFontes = () => listando ??= atualizarLista().finally(() => { listando = null; });
 async function atualizarLista() {
-  const s = $('fonte'), [l, cams] = await Promise.all([pc.fontes(), aparelhos()]);
-  if (!l.length || s.matches(':open')) return; // busca falhou, ou a pessoa está escolhendo agora
+  const s = $('fonte'), aberto = escolhaAberta(), [l, cams] = await Promise.all([pc.fontes(aberto), aparelhos()]);
+  if (!l.length) return; // busca falhou
   const telas = l.filter(f => !eJanela(f.id)), janelas = l.filter(f => eJanela(f.id)), itens = [];
   telas.forEach((f, i) => itens.push({ id: f.id, texto: telas.length > 1 ? 'Tela inteira ' + (i + 1) : 'Tela inteira', tela: f.tela }));
   if (frente && telas.length) itens.push({ id: 'jogo', texto: 'Só o jogo (esconde o resto)' });
@@ -30,6 +30,7 @@ async function atualizarLista() {
   const sumida = !item; // continua na lista, para não trocar sozinho para a tela inteira e mostrar o que não devia
   if (sumida) itens.push(item = { id: escolhida, texto: escolhida === 'jogo' ? 'Só o jogo (esconde o resto)' : eAparelho(escolhida) ? 'Placa de captura desconectada' : (nomeEscolhida || 'Janela').slice(0, 50) + ' (fechada ou minimizada)', nome: nomeEscolhida });
   if (item.nome) nomeEscolhida = item.nome;
+  if (aberto && escolhaAberta()) mostrarGrade(itens, l, sumida);
   const nova = JSON.stringify(itens);
   if (s.dataset.lista !== nova) {
     s.dataset.lista = nova; s.replaceChildren(...itens.map(x => { const o = new Option(x.texto, x.id); if (x.tela !== undefined) o.dataset.tela = x.tela; return o; }));
@@ -40,10 +41,38 @@ async function atualizarLista() {
   if (!sumida && eAparelho(escolhida) && !placa) abrirPlaca().catch(e => aviso(explicar(e)));
   if (atual && vivo) await acompanharLive(sumida);
 }
+// A cada segundo com a escolha aberta; senão, a cada dois, e só quando faz falta, para não pesar no jogo.
+let batida = 0;
 setInterval(() => {
-  if (iniciando || !(gravador ? atual && (eJanela(escolhida) || esperandoFonte) : janelaVisivel)) return;
-  listarFontes().catch(() => {});
-}, 2000);
+  if (iniciando || (!escolhaAberta() && ++batida % 2)) return;
+  if (gravador ? atual && (eJanela(escolhida) || esperandoFonte || escolhaAberta() || document.hasFocus()) : janelaVisivel) listarFontes().catch(() => {});
+}, 1000);
+
+/* ---------- escolher com miniaturas ---------- */
+const escolhaAberta = () => $('escolher').matches(':popover-open');
+const cartoes = new Map();
+function mostrarGrade(itens, fontes, sumida) {
+  const foto = Object.fromEntries(fontes.map(f => [f.id, f.foto])), tela = fontes.find(f => !eJanela(f.id))?.foto;
+  for (const [id, b] of cartoes) if (!itens.some(x => x.id === id)) { b.remove(); cartoes.delete(id); }
+  for (const x of itens) {
+    let b = cartoes.get(x.id);
+    if (!b) {
+      b = document.createElement('button'); const q = document.createElement('span'); q.className = 'quadro'; b.append(q, document.createElement('span')); cartoes.set(x.id, b); $('grade').append(b);
+      b.onclick = () => { $('escolher').hidePopover(); if ($('fonte').value === x.id || ![...$('fonte').options].some(o => o.value === x.id)) return; $('fonte').value = x.id; $('fonte').dispatchEvent(new Event('change')); };
+    }
+    const u = x.id === 'jogo' ? tela : foto[x.id], [q, n] = b.children, nome = x.texto.replace(/^Janela: /, '');
+    if (u) q.style.backgroundImage = `url(${u})`; q.textContent = u ? '' : eAparelho(x.id) ? 'Imagem da placa' : 'Sem prévia';
+    n.textContent = b.title = nome; b.disabled = sumida && x.id === escolhida; b.setAttribute('aria-pressed', x.id === escolhida);
+  }
+}
+function abrirEscolha(e) {
+  e.preventDefault(); if ($('fonte').disabled || iniciando || escolhaAberta()) return;
+  $('escolher').showPopover(); (listando || Promise.resolve()).then(listarFontes).then(() => cartoes.get(escolhida)?.focus()).catch(() => {});
+}
+$('fonte').addEventListener('mousedown', e => { e.preventDefault(); if (!$('fonte').disabled) $('fonte').focus(); }); // não abre a lista comum
+$('fonte').addEventListener('click', abrirEscolha);
+$('fonte').addEventListener('keydown', e => { if ([' ', 'Enter', 'ArrowDown', 'ArrowUp', 'F4'].includes(e.key)) abrirEscolha(e); });
+$('escolher').addEventListener('toggle', e => { if (e.newState === 'closed') { cartoes.clear(); $('grade').replaceChildren(); } });
 addEventListener('focus', () => { if (!gravador && !iniciando) listarFontes(); });
 navigator.mediaDevices.addEventListener('devicechange', () => { if (!iniciando) listarFontes().catch(() => {}); });
 pc.aoMudarPrevia(v => { janelaVisivel = v; if (v && !gravador && !iniciando) listarFontes(); });
@@ -62,12 +91,20 @@ function mostrarFonte() {
 /* ---------- só o jogo ---------- */
 // O Windows avisa qual programa está na frente. Fora do jogo, quem assiste vê "Já volto".
 pc.ouvir('frente', f => { const antes = frente; frente = f; if (!antes) listarFontes(); conferirEspera(); });
+// A troca de programa é percebida em centésimos de segundo. O atraso, em milésimos, esconde esse intervalo.
+let atrasoSom = null;
+const atrasoDa = f => f?.id === 'jogo' ? 130 : 0;
+function acertarAtraso() { juntador?.postMessage({ atraso: atrasoDa(atual) }); if (atrasoSom) atrasoSom.delayTime.value = atrasoDa(atual) / 1000; }
+// Na gravação comum, o que acontece fora do jogo nem entra no vídeo.
+function sairDoAr() { foraDoAr = true; acertarPausa(); toast('Fora do jogo: a gravação espera ele voltar', 'amarelo'); }
+function voltouAoAr() { if (!foraDoAr || atual?.coberta) return; foraDoAr = false; acertarPausa(); toast('Gravando o jogo', 'verde'); }
 const foraDoJogo = () => atual?.id === 'jogo' && !frente?.jogo;
 function conferirEspera() {
   if (!atual || !juntador) return;
   const antes = !!atual.coberta, agora = esperandoFonte || foraDoJogo();
   juntador.postMessage({ espera: espera || agora }); if (atual.porta) atual.porta.gain.value = agora && !eAparelho(atual.id) ? 0 : 1;
   if (!gravador) return; atual.coberta = agora; if (antes === agora) return; mexeuFonte = true;
+  if (!vivo) { if (agora) sairDoAr(); return; } // ao voltar, espera a primeira imagem do jogo
   if (!espera) $('estado').textContent = agora ? 'Tela de espera: ' + (atual.id === 'jogo' ? 'o jogo não está na frente' : 'a fonte fechou') : vivo ? 'Ao vivo' : 'Gravando';
   toast(agora ? 'Tela de espera: quem assiste vê "Já volto"' : 'Imagem de volta', agora ? 'amarelo' : 'verde');
 }
@@ -143,7 +180,7 @@ async function trocarFonte() {
     if (!atual || !juntador) return soltarFonte(f);
     await ligarSomFonte(f); f.video.addEventListener('ended', () => sumiu(f));
     const tela = new MediaStreamTrackProcessor({ track: f.video, maxBufferSize: 1 }).readable, velha = atual;
-    f.coberta = velha.coberta; atual = f; esperandoFonte = false; pc.vigiar(f.id === 'jogo'); juntador.postMessage({ tela }, [tela]); soltarFonte(velha); conferirEspera();
+    f.coberta = velha.coberta; atual = f; esperandoFonte = false; pc.vigiar(f.id === 'jogo'); juntador.postMessage({ tela }, [tela]); acertarAtraso(); soltarFonte(velha); conferirEspera();
   } finally { trocandoFonte = false; }
 }
 function sumiu(f) {

@@ -1,11 +1,12 @@
 // Worker que monta o vídeo final: tela + câmera, deitado ou em pé.
 // Caminho leve: cola a câmera direto nos dados da tela, usando só o processador.
 // Assim a gravação não disputa a placa de vídeo com o jogo.
-let mostrarCam = false, espera = false, relatar = null, mudarLugar = null, trocarTela = null;
+let mostrarCam = false, espera = false, relatar = null, mudarLugar = null, trocarTela = null, esperar = null;
 onmessage = ({ data: o }) => {
   if (!o.saida) {
     if ('mostrarCam' in o) mostrarCam = o.mostrarCam;
-    if ('espera' in o) espera = o.espera;
+    if ('atraso' in o && esperar) esperar(espera, o.atraso);
+    if ('espera' in o && esperar) esperar(o.espera);
     if (o.tela && trocarTela) trocarTela(o.tela);
     if (o.lugar && mudarLugar) mudarLugar(o.lugar);
     if (o.relatorio && relatar) relatar();
@@ -15,6 +16,20 @@ onmessage = ({ data: o }) => {
   let L = 0, A = 0, canvas = null, g = null, tela = null, cam = null, novaTela = false, novaCam = false;
   let pronto = null, estadoPronto = '', recorte = null, leveFalhou = false, inicio = 0, chegaram = 0, leves = 0, montados = 0;
   mostrarCam = !!o.cam && o.comCamera; espera = !!o.espera;
+  // "Só o jogo": a imagem sai com um pequeno atraso, para dar tempo de esconder o Alt+Tab antes de ele aparecer.
+  let atraso = o.atraso || 0, emFila = [], segurar = 0, aAvisar = 0;
+  esperar = (v, novo = atraso) => {
+    if (novo !== atraso) { atraso = novo; if (!atraso) { segurar = 0; soltarFila(); } }
+    if (v) { segurar = 0; soltarFila(); } else if (espera) { aAvisar = 3; if (atraso) { soltarFila(); segurar = performance.now() + 250; } } // o Alt+Tab ainda está sumindo da tela
+    espera = v;
+  };
+  const soltarFila = () => emFila.splice(0).forEach(x => x.f.close());
+  const usar = f => { if (tela) tela.close(); tela = f; novaTela = true; };
+  function avancar() {
+    const agora = performance.now();
+    while (emFila.length && (agora - emFila[0].t >= atraso || emFila.length > 5)) { usar(emFila.shift().f); if (segurar && agora > segurar) segurar = 0; }
+    if (segurar && agora > segurar + 1200) segurar = 0; // tela parada não manda imagem nova
+  }
   // Canto e tamanho da câmera podem mudar no meio da gravação.
   mudarLugar = l => { Object.assign(o, l); recorte = null; estadoPronto = ''; };
 
@@ -94,7 +109,7 @@ onmessage = ({ data: o }) => {
   /* ---------- caminho completo: em pé, só câmera ou tela de espera ---------- */
   function montarCanvas() {
     if (!canvas) { canvas = new OffscreenCanvas(L, A); g = canvas.getContext('2d', { alpha: false }); }
-    if (espera) {
+    if (espera || segurar) {
       g.fillStyle = '#111827'; g.fillRect(0, 0, L, A); g.fillStyle = '#e5e7eb'; g.textAlign = 'center';
       g.font = `600 ${Math.round(Math.min(L, A) / 9)}px "Segoe UI",sans-serif`; g.fillText('Já volto', L / 2, A / 2);
     } else if (!o.tela) encaixar(g, cam, 0, 0, L, A, true);
@@ -111,11 +126,12 @@ onmessage = ({ data: o }) => {
   }
 
   async function quadro(timestamp) {
-    if (o.tela ? !tela : !cam) return;
+    avancar(); if (o.tela ? !tela : !cam) return;
+    const coberta = espera || !!segurar;
     if (!L) definirTamanho();
     if (!inicio) inicio = performance.now();
-    const estado = `${mostrarCam}|${espera}`, mudou = novaTela || (novaCam && (mostrarCam || !o.tela)) || estado !== estadoPronto;
-    const leve = o.tela && !emPe && !espera && !leveFalhou && FORMATOS.includes(tela.format) && tela.visibleRect.width === L && tela.visibleRect.height === A;
+    const estado = `${mostrarCam}|${coberta}`, mudou = novaTela || (novaCam && (mostrarCam || !o.tela)) || estado !== estadoPronto;
+    const leve = o.tela && !emPe && !coberta && !leveFalhou && FORMATOS.includes(tela.format) && tela.visibleRect.width === L && tela.visibleRect.height === A;
     let f;
     if (leve) {
       try {
@@ -129,6 +145,7 @@ onmessage = ({ data: o }) => {
     }
     estadoPronto = estado;
     if (saida.desiredSize > 0) saida.write(f).catch(() => {}); else f.close();
+    if (!coberta && aAvisar && !--aAvisar) postMessage({ aberta: true });
   }
   // Ritmo constante: um quadro a cada intervalo exato, sem engasgo.
   (async () => {
@@ -147,8 +164,9 @@ onmessage = ({ data: o }) => {
   }
   // A tela pode ser trocada no meio: a última imagem fica até a nova chegar.
   let leitor = null;
-  const lerTela = s => { let meu; ler(s, f => { if (leitor !== meu) return f.close(); if (tela) tela.close(); tela = f; novaTela = true; if (inicio) chegaram++; }, r => { leitor = meu = r; }).catch(() => {}); };
+  const lerTela = s => { let meu; ler(s, f => { if (leitor !== meu) return f.close(); if (inicio) chegaram++;
+    const t = performance.now(); if (!atraso || !tela) usar(f); else if (t < segurar) f.close(); else emFila.push({ f, t }); }, r => { leitor = meu = r; }).catch(() => {}); };
   if (o.tela) lerTela(o.tela);
-  trocarTela = s => { leitor?.cancel().catch(() => {}); leveFalhou = false; lerTela(s); };
+  trocarTela = s => { soltarFila(); leitor?.cancel().catch(() => {}); leveFalhou = false; lerTela(s); };
   if (o.cam) ler(o.cam, f => { if (cam) cam.close(); cam = f; novaCam = true; });
 };

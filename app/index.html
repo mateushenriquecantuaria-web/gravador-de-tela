@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; media-src 'self' blob: mediastream:; connect-src 'self' app: blob:; img-src 'self' blob:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; media-src 'self' blob: mediastream:; connect-src 'self' app: blob:; img-src 'self' blob: data:">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Gravador de Tela</title>
 <link rel="stylesheet" href="estilo.css">
@@ -24,7 +24,7 @@
 
   <div class="canais">
     <div class="canal"><header><h3>Imagem</h3><input type="checkbox" id="usaTela" checked aria-label="Gravar a imagem da tela ou da placa"></header>
-      <select id="fonte" aria-label="O que gravar"></select><small id="infoPlaca"></small></div>
+      <select id="fonte" aria-label="O que gravar" aria-haspopup="dialog"></select><small id="infoPlaca"></small></div>
     <div class="canal"><header><h3 id="nomeSom">Som do PC</h3><input type="checkbox" id="usaSom" checked aria-label="Gravar o som do PC"></header>
       <meter id="nivelPc" min="0" max="1" value="0"></meter><input type="range" id="volPc" min="0" max="2" step=".05" value="1" aria-label="Volume do PC"></div>
     <div class="canal"><header><h3>Microfone</h3><input type="checkbox" id="usaMic" aria-label="Gravar o microfone"></header>
@@ -36,6 +36,11 @@
       <button id="testarChat">Ver o chat</button><small id="estadoChat" role="status"></small></div>
   </div>
 
+  <div id="escolher" popover role="dialog" aria-label="Escolher a imagem">
+    <h3>O que você quer mostrar?</h3>
+    <div id="grade"></div>
+    <small>A lista muda sozinha. Programa minimizado não aparece: abra a janela dele. Para jogo em tela cheia, use "Só o jogo" ou "Tela inteira".</small>
+  </div>
   <div class="comando">
     <button id="gravar"><span>Gravar</span><small data-tecla="gravar">Ctrl+Shift+F7</small></button>
     <div><div id="tempo">00:00:00</div><div id="estado">Pronto para gravar</div></div>
@@ -46,6 +51,7 @@
 
 <section class="vista" id="videosVista" hidden>
   <div class="barra"><div><h2>Vídeos</h2><small id="nomePasta"></small></div><div class="lado"><button id="pasta">Mudar pasta</button><button id="abrirPasta">Abrir pasta</button></div></div>
+  <small class="explica"><b>Para o YouTube</b> cria uma cópia em 1440p, que o YouTube costuma comprimir menos. O original continua guardado.</small>
   <div id="montagens"></div>
   <div id="listaVideos"></div>
 </section>

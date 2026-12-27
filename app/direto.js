@@ -160,21 +160,33 @@ function codificadores(motor, taxa, fps) {
   return motor && CODIFICAR[motor.marca] && !TESTE ? [CODIFICAR[motor.marca](taxa, fps), seguro] : [seguro];
 }
 
+// Cópia ampliada para 1440p. O YouTube costuma guardar mais qualidade nos vídeos enviados nesse tamanho.
+function argsYoutube(origem, saida, { l, a }) {
+  const k = 1440 / Math.min(l, a);
+  return ['-hide_banner', '-loglevel', 'error', '-nostats', '-stats_period', '1', '-progress', 'pipe:1', '-i', origem, '-map', '0:v:0', '-map', '0:a:0?',
+    '-vf', `scale=${par(l * k)}:${par(a * k)}:flags=lanczos:out_range=tv,format=yuv420p`, '-fps_mode', 'passthrough',
+    ...(TESTE ? CODIFICAR.teste(24e6, 30) : ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '17', '-g', '60']), '-c:a', 'copy', '-movflags', '+faststart', '-f', 'mp4', '-y', saida].map(String);
+}
+
 /* ---------- fila de montagem ---------- */
 class Fila {
   constructor(avisar) { this.avisar = avisar; this.lista = []; this.atual = null; this.livre = () => true; this.motor = () => null; }
-  estado() { return this.lista.map(t => ({ nome: path.basename(t.final), estado: t === this.atual?.t ? 'montando' : t.falhou ? 'falhou' : 'esperando', pct: t.pct || 0 })); }
+  estado() { return this.lista.map(t => ({ nome: path.basename(t.final), youtube: !!t.youtube, estado: t === this.atual?.t ? 'montando' : t.falhou ? 'falhou' : 'esperando', pct: t.pct || 0 })); }
   carregar(raiz, gravando) { // retoma o que ficou pela metade, inclusive se o PC desligou no meio
     if (!fs.existsSync(raiz)) return;
     for (const n of fs.readdirSync(raiz)) try {
       const pasta = path.join(raiz, n); if (pasta === gravando || this.lista.some(x => x.pasta === pasta)) continue;
       const t = JSON.parse(fs.readFileSync(path.join(pasta, 'trabalho.json'), 'utf8'));
+      if (t.youtube) {
+        if (fs.existsSync(path.join(path.dirname(raiz), path.basename(t.youtube)))) this.lista.push({ pasta, final: path.join(path.dirname(raiz), path.basename(t.final)), youtube: path.basename(t.youtube), segs: [] });
+        continue;
+      }
       const segs = t.segs.map(s => ({ ...s, video: path.join(pasta, path.basename(s.video)), som: path.join(pasta, path.basename(s.som)) })).filter(s => s.inicio && s.inicioSom && fs.existsSync(s.video) && fs.statSync(s.video).size && fs.existsSync(s.som));
       if (segs.length) this.lista.push({ pasta, final: path.join(path.dirname(raiz), path.basename(t.final)), segs, falhou: t.falhou });
     } catch {}
   }
   por(t) { this.lista.push(t); return new Promise(ok => { t.pronto = ok; this.andar(); }); }
-  temCamera(t) { return t.segs.some(s => s.eventos.some(e => e.ligada)); }
+  temCamera(t) { return !!t.youtube || t.segs.some(s => s.eventos.some(e => e.ligada)); }
   async andar(forcar) {
     if (this.atual) return;
     // Sem câmera é só copiar, leva segundos. Com câmera, espera o jogo fechar.
@@ -185,12 +197,13 @@ class Fila {
     try { await this.montar(t); } catch (e) { erro = e.message; }
     this.atual = null;
     if (erro === 'PAROU') { t.pct = 0; this.avisar(); return; }
-    if (erro) { t.falhou = true; this.gravarEstado(t); t.pronto?.({ erro }); }
+    if (erro && t.youtube) { this.lista = this.lista.filter(x => x !== t); fs.rmSync(t.pasta, { recursive: true, force: true }); t.pronto?.({ erro }); } // o original não foi tocado
+    else if (erro) { t.falhou = true; this.gravarEstado(t); t.pronto?.({ erro }); }
     else { this.lista = this.lista.filter(x => x !== t); t.pronto?.({ caminho: t.final }); }
-    this.avisar(erro ? { falhou: path.basename(t.final) } : { pronto: path.basename(t.final) });
+    this.avisar({ [erro ? 'falhou' : 'pronto']: path.basename(t.final), youtube: !!t.youtube });
     setTimeout(() => this.andar(), 200);
   }
-  gravarEstado(t) { try { fs.writeFileSync(path.join(t.pasta, 'trabalho.json'), JSON.stringify({ final: path.basename(t.final), segs: t.segs, falhou: t.falhou })); } catch {} }
+  gravarEstado(t) { try { fs.writeFileSync(path.join(t.pasta, 'trabalho.json'), JSON.stringify({ final: path.basename(t.final), youtube: t.youtube, segs: t.segs, falhou: t.falhou })); } catch {} }
   parar() { if (this.atual && this.temCamera(this.atual.t)) { this.atual.parou = true; this.atual.p?.p.kill('SIGKILL'); } }
   async montar(t) {
     const partes = [], infos = [], eu = this.atual; let total = 0, feito = 0;
@@ -201,6 +214,11 @@ class Fila {
       p.aoMedir = m => { const v = Math.min(99, Math.round((feito + m.tempo) / Math.max(1, total) * 100)); if (v !== t.pct) { t.pct = v; this.avisar(); } };
       const c = await p.fim; if (eu.parou) throw new Error('PAROU'); return c === 0 ? '' : p.erro.trim().split('\n').at(-1) || 'erro ' + c;
     };
+    if (t.youtube) {
+      const origem = path.join(path.dirname(t.final), t.youtube), i = await medirArquivo(origem), pronta = path.join(t.pasta, 'pronto.mp4'); total = i.duracao;
+      const erro = await passo(argsYoutube(origem, pronta, i)); if (erro) throw new Error(erro);
+      return this.entregar(t, pronta);
+    }
     for (let i = 0; i < t.segs.length; i++) {
       if (!infos[i].duracao) continue;
       const parte = path.join(t.pasta, `parte${i}.mp4`), s = t.segs[i]; let erro = 'x';
@@ -215,10 +233,13 @@ class Fila {
       fs.writeFileSync(lista, partes.map(p => `file '${path.basename(p)}'`).join('\n'));
       const erro = await passo(['-hide_banner', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', lista, '-c', 'copy', '-y', pronta]); if (erro) throw new Error(erro);
     }
+    this.entregar(t, pronta);
+  }
+  entregar(t, pronta) {
     if (fs.existsSync(t.final)) t.final = t.final.replace(/\.mp4$/, `_${Date.now() % 10000}.mp4`);
     fs.renameSync(pronta, t.final);
     fs.rmSync(t.pasta, { recursive: true, force: true }); // só as partes que nós criamos, já dentro do vídeo pronto
     try { fs.rmdirSync(path.dirname(t.pasta)); } catch {}
   }
 }
-module.exports = { comando, argsJuntar, Processo, descobrir, Fila, trechosDaCamera, filtroCamera, medirArquivo, exe, telaFisica, TESTE };
+module.exports = { comando, argsJuntar, argsYoutube, Processo, descobrir, Fila, trechosDaCamera, filtroCamera, medirArquivo, exe, telaFisica, TESTE };

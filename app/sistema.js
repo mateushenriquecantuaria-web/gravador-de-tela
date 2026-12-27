@@ -102,7 +102,7 @@ function decodificar(k, b, total) {
 module.exports.decodificar = decodificar;
 
 if (parentPort) {
-  let s = null, passo = 5000, hora = null; const responder = m => parentPort.postMessage(m);
+  let s = null, passo = 5000, hora = null, rapido = null, ultima = ''; const responder = m => parentPort.postMessage(m);
   try { if (process.platform === 'win32') s = ligar(); } catch (e) { responder({ erro: String(e.message) }); }
   const medir = () => {
     try { const j = s.frente(); responder({ amostra: { ...(j || { pid: 0, exe: '', titulo: '', cheia: false }), ...somarPlaca(s.ler(), j?.pid) } }); } catch {}
@@ -116,7 +116,12 @@ if (parentPort) {
       responder({ pc: { placas: lerPlacas(saida || ''), pentes } });
     });
   } else responder({ pc: { placas: [], pentes: null } });
+  // Em "Só o jogo", confere a cada 40 milésimos qual programa está na frente. É uma consulta muito leve.
+  const conferir = () => {
+    try { const j = s.frente(), eu = j ? `${j.pid}|${j.cheia}` : ''; if (eu !== ultima) { ultima = eu; responder({ frente: j || { pid: 0, exe: '', titulo: '', cheia: false } }); } } catch {}
+  };
   parentPort.on('message', m => {
+    if ('rapido' in m && s) { clearInterval(rapido); rapido = null; ultima = ''; if (m.rapido) rapido = setInterval(conferir, 40); }
     if (m.passo && m.passo !== passo) { passo = m.passo; if (s) { clearTimeout(hora); hora = setTimeout(medir, passo); } }
     if (m.monitor) { let v = null; try { v = s && s.monitorEm(m.monitor.x, m.monitor.y); } catch {} responder({ monitor: v, vez: m.vez }); }
   });

@@ -86,7 +86,7 @@ async function listarVideos() {
     const d = criar('div', '', 'linhaVideo'), foto = criar('div', '', 'vazia'), nome = criar('div'), dur = criar('span'), acoes = criar('div', '', 'acoes');
     const quando = new Date(v.data).toLocaleString('pt-BR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
     nome.append(criar('b', quando), criar('span', v.nome));
-    acoes.append(botao('Assistir', () => pc.abrirVideo(v.nome)), botao('Na pasta', () => pc.mostrarVideo(v.nome)), botao('Apagar', async () => { if (await pc.apagarVideo(v.nome).catch(() => false)) d.remove(); }));
+    acoes.append(botao('Assistir', () => pc.abrirVideo(v.nome)), ...(/_youtube\.mp4$/.test(v.nome) ? [] : [botao('Para o YouTube', async () => { const e = await pc.prepararYoutube(v.nome); if (e) toast(e, 'amarelo'); })]), botao('Na pasta', () => pc.mostrarVideo(v.nome)), botao('Apagar', async () => { if (await pc.apagarVideo(v.nome).catch(() => false)) d.remove(); }));
     const preencher = i => { if (!i) return; dur.textContent = i.duracao ? relogio(i.duracao) : ''; const f = criar('img'); f.alt = ''; f.src = '/miniatura/' + i.id + '.jpg'; f.onerror = () => f.replaceWith(criar('div', '', 'vazia')); d.firstChild.replaceWith(f); };
     d.append(foto, nome, dur, criar('span', tamanhoDe(v.tamanho)), acoes); if (v.duracao !== undefined) preencher(v); return { d, v, preencher };
   });
@@ -96,14 +96,16 @@ async function listarVideos() {
 function mostrarFila(l) {
   $('montagens').replaceChildren(...l.map(t => {
     const d = criar('div', '', 'montagem'), p = criar('progress'); p.max = 100; p.value = t.pct; const m = t.estado === 'montando';
-    d.append(criar('div', t.nome + (m ? `: juntando a câmera, ${t.pct}%` : t.estado === 'falhou' ? ': não consegui juntar. A gravação está guardada.' : ': espera o jogo fechar para juntar a câmera')), p, m ? criar('span') : botao(t.estado === 'falhou' ? 'Tentar de novo' : 'Juntar agora', () => pc.montarAgora())); return d;
+    d.append(criar('div', t.nome + (t.youtube ? (m ? `: preparando para o YouTube, ${t.pct}%` : ': espera o jogo fechar para preparar') : m ? `: juntando a câmera, ${t.pct}%` : t.estado === 'falhou' ? ': não consegui juntar. A gravação está guardada.' : ': espera o jogo fechar para juntar a câmera')), p, m ? criar('span') : botao(t.estado === 'falhou' ? 'Tentar de novo' : t.youtube ? 'Preparar agora' : 'Juntar agora', () => pc.montarAgora())); return d;
   }));
 }
 pc.ouvir('fila', f => {
   mostrarFila(f.lista);
   if (f.pronto) { if (vista === 'videosVista') listarVideos(); if (!gravador && /espera|Juntando/.test($('aviso').textContent)) aviso('Vídeo pronto: ' + f.pronto); }
   else if (!gravador) { const m = f.lista.find(t => t.estado === 'montando'); if (m && /espera|Juntando/.test($('aviso').textContent)) aviso(`Juntando a câmera ao vídeo: ${m.pct}%`); }
-  if (f.falhou && !gravador) aviso('Não consegui juntar a câmera ao vídeo. A gravação está guardada; tente de novo na aba Vídeos.');
+  if (f.falhou && f.youtube) toast('Não consegui preparar o vídeo. O original está guardado.', 'vermelho');
+  else if (f.pronto && f.youtube) toast('Vídeo pronto para o YouTube', 'verde');
+  else if (f.falhou && !gravador) aviso('Não consegui juntar a câmera ao vídeo. A gravação está guardada; tente de novo na aba Vídeos.');
 });
 
 /* ---------- gravação direta ---------- */
@@ -166,7 +168,7 @@ async function gravarDireto(plano, nome) {
       });
     }
   };
-  vivo = espera = false; picoMic = 0; ficouMudo = micMudo; silenciarPc(false); acumulado = 0; inicio = performance.now();
+  vivo = espera = pausaManual = foraDoAr = false; gravouAlgo = true; picoMic = 0; ficouMudo = micMudo; silenciarPc(false); acumulado = 0; inicio = performance.now();
   tela(true); aviso(($('usaSom').checked && !somPc ? 'Atenção: não consegui pegar o som do PC. ' : '') + `Gravando em ${resposta.altura}p, ${plano.fps} fps. Para parar, aperte ${tecla('gravar')}.`);
   $('tempo').textContent = '00:00:00'; situacao();
   await pc.estado(true, (!$('usaSom').checked || !!somPc) && $('minimizar').checked);

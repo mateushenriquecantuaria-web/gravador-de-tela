@@ -106,3 +106,12 @@ dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 18px;margin:12p
 .jogo{display:grid;grid-template-columns:minmax(0,1fr) 100px auto auto;gap:14px;align-items:center;border-top:1px solid var(--linha);padding:8px 0}.jogo b{font-weight:500;overflow:hidden;text-overflow:ellipsis}.jogo .liga{margin:0;font-size:15px}
 
 @media(max-width:940px){.canais{grid-template-columns:1fr 1fr 1fr}.canal:nth-child(4){border-left:0;grid-column:1/3}.canal:nth-child(n+4){border-top:1px solid var(--linha)}.comando{grid-template-columns:auto auto 1fr;row-gap:8px}#aviso{grid-column:1/-1;grid-row:2}#aviso:empty{display:none}.comando{gap:16px}}
+
+/* ---- escolher a imagem ---- */
+#escolher{inset:auto auto 24px 20px;margin:0;width:min(880px,calc(100vw - 40px));max-height:calc(100vh - 90px);overflow:auto;padding:18px 20px;background:var(--fundo);color:var(--texto);border:1px solid #55585d;border-radius:4px}
+#escolher::backdrop{background:rgba(0,0,0,.55)}
+#grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px;margin:14px 0}
+#grade button{padding:0;text-align:left;background:none;border:0;display:grid;gap:6px;align-content:start;border-radius:0}#grade button:hover:enabled{background:none}
+#grade .quadro{aspect-ratio:16/9;background:var(--fosso) center/contain no-repeat;border:2px solid var(--linha);display:grid;place-items:center;color:var(--fraco);font-size:14px}
+#grade button:hover .quadro{border-color:#8b8d90}#grade button[aria-pressed=true] .quadro{border-color:var(--texto)}
+#grade button>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-right:4px}

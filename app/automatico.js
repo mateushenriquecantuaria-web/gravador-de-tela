@@ -20,6 +20,7 @@ exports.preparar = ({ janela, config, salvar, pastaVideos }) => {
     }
     if ('monitor' in m) { monitores.get(m.vez)?.(m.monitor); monitores.delete(m.vez); }
     if (m.amostra) receber(m.amostra);
+    if (m.frente) avisarFrente(m.frente);
   });
   let vigiando = false, vista = '', ultima = 0;
   const ritmo = () => vigia.postMessage({ passo: vigiando ? 500 : sessao || testando ? 2000 : 5000 });
@@ -51,11 +52,12 @@ exports.preparar = ({ janela, config, salvar, pastaVideos }) => {
     const p = jogo && config.jogos[jogo.chave];
     enviar('jogo', jogo ? { nome: jogo.nome, ...doJogo(), conhecido: !!p, travado: !!p?.travado, ...extra } : null);
   }
+  const avisarFrente = a => enviar('frente', { jogo: !!a.cheia && !!vista && !!a.exe && chave(a) === vista });
   function receber(a) {
     amostra = a;
     // Jogo já reconhecido continua valendo nas telas de carregamento, quando a placa descansa.
     if (perfil.ehJogo(a)) vista = chave(a);
-    enviar('frente', { jogo: !!a.cheia && !!vista && !!a.exe && chave(a) === vista });
+    avisarFrente(a);
     if (vigiando && sessao && Date.now() - ultima < 1900) return; ultima = Date.now();
     if (sessao) return medirSessao(a);
     const antes = jogo?.chave;
@@ -133,7 +135,7 @@ exports.preparar = ({ janela, config, salvar, pastaVideos }) => {
 
   const ipc = (n, f) => ipcMain.handle(n, (_, ...a) => f(...a));
   ipc('preferencias', o => { automatico = !!o.automatico; preferencias = { maximo: +o.maximo || 1080, fps: +o.fps || 30 }; mostrarJogo(); });
-  ipc('vigiar', v => { vigiando = !!v; ritmo(); });
+  ipc('vigiar', v => { vigiando = !!v; ritmo(); vigia.postMessage({ rapido: vigiando }); });
   ipc('plano', async () => {
     if (testando) { testando.parou = true; await testando.p?.matar(); }
     if (descobrindo) await Promise.race([descobrindo, new Promise(ok => setTimeout(ok, 12000))]);
@@ -184,6 +186,14 @@ exports.preparar = ({ janela, config, salvar, pastaVideos }) => {
 
   ipc('montar-agora', () => fila.andar(true));
   ipc('fila', () => fila.estado());
+  ipc('preparar-youtube', async n => {
+    const origem = dentro(n), nome = path.basename(origem).replace(/\.\w+$/, '') + '_youtube.mp4', i = await direto.medirArquivo(origem);
+    if (!i.duracao || !i.l) return 'Não consegui ler esse vídeo.';
+    if (Math.min(i.l, i.a) >= 1440) return 'Esse vídeo já está em 1440p ou mais.';
+    if (fs.existsSync(dentro(nome)) || fila.lista.some(t => path.basename(t.final) === nome)) return 'Esse vídeo já foi preparado, ou está na fila.';
+    const t = { pasta: path.join(raiz(), path.basename(nome, '.mp4')), final: dentro(nome), youtube: path.basename(origem), segs: [] };
+    fs.mkdirSync(t.pasta, { recursive: true }); fila.gravarEstado(t); fila.por(t); fila.avisar(); return '';
+  });
   ipc('pc', () => { mostrarPc(descobrindo ? 'Conferindo a gravação direta...' : ''); mostrarJogo(); });
   ipc('provar-placa', async () => { if (sessao || testando) return; await descobrir(true); return { ok: !!motor, erros: config.motor?.erros || [] }; });
   ipc('jogos', () => Object.entries(config.jogos).map(([id, j]) => ({ id, ...j })).sort((a, b) => a.nome.localeCompare(b.nome)));

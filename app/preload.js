@@ -12,7 +12,7 @@ contextBridge.exposeInMainWorld('pc', {
   preferencias: chamar('preferencias'), plano: chamar('plano'), vigiar: chamar('vigiar'), diretoComecar: chamar('direto-comecar'), diretoSomInicio: chamar('direto-som-inicio'), diretoSom: chamar('direto-som'),
   diretoEvento: chamar('direto-evento'), diretoPausar: chamar('direto-pausar'), diretoContinuar: chamar('direto-continuar'), diretoPararTela: chamar('direto-parar-tela'), diretoParar: chamar('direto-parar'),
   antigoComecar: chamar('antigo-comecar'), antigoMedida: chamar('antigo-medida'), antigoParar: chamar('antigo-parar'),
-  montarAgora: chamar('montar-agora'), fila: chamar('fila'), lerPc: chamar('pc'), provarPlaca: chamar('provar-placa'), jogos: chamar('jogos'), mudarJogo: chamar('mudar-jogo'),
+  montarAgora: chamar('montar-agora'), prepararYoutube: chamar('preparar-youtube'), fila: chamar('fila'), lerPc: chamar('pc'), provarPlaca: chamar('provar-placa'), jogos: chamar('jogos'), mudarJogo: chamar('mudar-jogo'),
   videos: chamar('videos'), miniatura: chamar('miniatura'), abrirVideo: chamar('abrir-video'), mostrarVideo: chamar('mostrar-video'), apagarVideo: chamar('apagar-video'),
   ouvir: (canal, f) => { if (['pc', 'jogo', 'fila', 'dizer', 'aliviar', 'direto-caiu', 'frente'].includes(canal)) ipcRenderer.on(canal, (_, m) => f(m)); },
   aoMudarPrevia: f => ipcRenderer.on('previa', (_, v) => f(v)),
