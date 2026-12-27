@@ -16,6 +16,8 @@ let dados = null, avisar = () => {};
 const ler = () => { if (!dados) try { dados = JSON.parse(fs.readFileSync(arq(), 'utf8')) || {}; } catch { dados = {}; } return dados; };
 // A chave fica cifrada pelo Windows e nunca volta para a janela.
 const chaveDe = id => { try { const c = ler()[id]?.chave; return c ? safeStorage.decryptString(Buffer.from(c, 'base64')) : ''; } catch { return ''; } };
+// Chave copiada de uma página pode vir com espaço, aspas ou caractere invisível, que a plataforma recusa.
+const limpar = t => t.replace(/[^\x21-\x7e]|["'`<>]/g, '');
 const urlDe = id => ler()[id]?.url || PADRAO[id];
 
 let destinos = [], inicio = null, coletando = [], sobra = Buffer.alloc(0);
@@ -85,9 +87,10 @@ exports.preparar = enviarParaJanela => {
   ipcMain.handle('plataformas', () => Object.fromEntries(Object.keys(PADRAO).map(id => [id, { url: urlDe(id), temChave: !!chaveDe(id) }])));
   ipcMain.handle('salvar-plataforma', (_, id, { url, chave }) => {
     if (!valido(id)) return;
+    if (typeof chave === 'string') chave = limpar(chave);
     const d = ler(); d[id] ??= {};
-    if (typeof url === 'string') d[id].url = url.trim();
-    if (typeof chave === 'string') d[id].chave = chave.trim() ? safeStorage.encryptString(chave.trim()).toString('base64') : '';
+    if (typeof url === 'string') d[id].url = limpar(url);
+    if (typeof chave === 'string') d[id].chave = chave ? safeStorage.encryptString(chave).toString('base64') : '';
     fs.writeFileSync(arq(), JSON.stringify(d));
     return !!chaveDe(id);
   });
