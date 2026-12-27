@@ -1,7 +1,7 @@
 // Processo principal: janela, atalhos, captura da tela e gravação no disco.
-const { app, BrowserWindow, ipcMain, session, desktopCapturer, dialog, globalShortcut, protocol, net, shell, nativeImage, powerSaveBlocker, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, session, desktopCapturer, dialog, protocol, net, shell, nativeImage, powerSaveBlocker, Menu } = require('electron');
 const path = require('path'), os = require('os'), fs = require('fs'), { pathToFileURL } = require('url');
-const aovivo = require('./aovivo.js'), Ritmo = require('./ritmo.js');
+const aovivo = require('./aovivo.js'), Ritmo = require('./ritmo.js'), jogo = require('./jogo.js');
 
 app.setAppUserModelId('br.gravador.tela');
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
@@ -65,11 +65,8 @@ function iniciar() {
 
   aovivo.preparar(m => { if (!janela.isDestroyed()) janela.webContents.send('vivo', m); });
 
-  const teclas = { F7: 'gravar', F8: 'pausar', F9: 'desligada', F10: 'normal', F11: 'efeito' };
-  const ocupadas = Object.entries(teclas)
-    .filter(([t, a]) => !globalShortcut.register('CommandOrControl+Shift+' + t, () => janela.webContents.send('acao', a)))
-    .map(([t]) => 'Ctrl+Shift+' + t);
-  ipcMain.handle('inicio', () => ({ ocupadas, pasta: pastaVideos(), imagem: nomeDe('imagem'), video: nomeDe('video') }));
+  jogo.preparar({ janela, config, salvar: salvarConfig });
+  ipcMain.handle('inicio', () => ({ pasta: pastaVideos(), imagem: nomeDe('imagem'), video: nomeDe('video') }));
 }
 // Telas e janelas em buscas separadas: se a de janelas travar, as telas continuam funcionando.
 function buscar(tipo) {

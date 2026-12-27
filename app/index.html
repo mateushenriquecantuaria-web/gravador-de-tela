@@ -39,6 +39,7 @@ small{display:block;color:var(--fraco);font-size:12px;font-weight:400}
 #estados i{width:10px;height:10px;border-radius:50%;background:#f0b429;flex:none}#estados .enviando i{background:#37b24d}#estados .falhou i{background:#e5383b}
 .plataforma{border-top:1px solid var(--linha);padding:2px 0 10px}
 input[type=text],input[type=password]{font:inherit;color:var(--texto);background:#2b323a;border:1px solid var(--linha);border-radius:7px;padding:7px 10px;width:100%;min-width:0}
+.atalho{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;border-top:1px solid var(--linha);padding:7px 0;font-size:13px}.atalho span{flex:1 0 100%}.atalho button{flex:1;padding:5px 8px;width:auto;font-size:13px}
 #micEstado.desligado{color:#ff8f91;font-weight:600}
 #aviso{min-height:21px;overflow-wrap:anywhere}
 .modos{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
@@ -56,18 +57,18 @@ meter{width:100%;height:10px}
     <video id="cam" autoplay muted playsinline hidden></video>
   </div>
   <div class="botoes">
-    <button id="gravar"><span>Gravar</span><small>Ctrl+Shift+F7</small></button>
+    <button id="gravar"><span>Gravar</span><small data-tecla="gravar">Ctrl+Shift+F7</small></button>
     <button id="vivo"><span>Entrar ao vivo</span><small>Nas plataformas marcadas</small></button>
-    <button id="pausar" disabled><span>Pausar</span><small>Ctrl+Shift+F8</small></button>
+    <button id="pausar" disabled><span>Pausar</span><small data-tecla="pausar">Ctrl+Shift+F8</small></button>
   </div>
   <div id="aviso" role="status"></div>
   <div id="estados" role="status"></div>
   <div class="cartao" style="margin-top:10px">
     <h2>Câmera <small id="fpsCam" style="display:inline"></small></h2>
     <div class="modos" id="modos">
-      <button data-modo="desligada" aria-pressed="true">Desligada<small>Ctrl+Shift+F9</small></button>
-      <button data-modo="normal" aria-pressed="false">Normal<small>Ctrl+Shift+F10</small></button>
-      <button data-modo="efeito" aria-pressed="false">Com fundo<small>Ctrl+Shift+F11</small></button>
+      <button data-modo="desligada" aria-pressed="true">Desligada<small data-tecla="desligada">Ctrl+Shift+F9</small></button>
+      <button data-modo="normal" aria-pressed="false">Normal<small data-tecla="normal">Ctrl+Shift+F10</small></button>
+      <button data-modo="efeito" aria-pressed="false">Com fundo<small data-tecla="efeito">Ctrl+Shift+F11</small></button>
     </div>
   </div>
   <div class="cartao" style="margin-top:10px">
@@ -78,6 +79,17 @@ meter{width:100%;height:10px}
     <label class="campo"><span id="micEstado" class="desligado">Microfone desligado: sua voz não vai sair</span> <meter id="nivel" min="0" max="1" value="0"></meter></label>
     <div class="dupla" style="margin-top:10px"><button id="testarMic">Testar microfone</button><button id="testarSom">Testar som do PC</button></div>
     <div id="teste" role="status" style="margin-top:8px" hidden></div>
+  </div>
+  <div class="cartao" style="margin-top:10px">
+    <h2>Chat no jogo</h2>
+    <label class="campo">Link da live (YouTube, Twitch ou Kick) <input type="text" id="linkChat" spellcheck="false" placeholder="Cole o link aqui"></label>
+    <div class="dupla">
+      <label class="campo">Lado da tela <select id="ladoChat"><option value="e">Esquerda</option><option value="d">Direita</option></select></label>
+      <label class="campo">Transparência <select id="opacidadeChat"><option value="1">Nenhuma</option><option value="0.8" selected>Pouca</option><option value="0.55">Muita</option></select></label>
+    </div>
+    <label class="liga"><input type="checkbox" id="chatNoVideo"> Mostrar o chat no vídeo também</label>
+    <button id="testarChat" style="margin-top:8px">Ver o chat agora</button>
+    <small id="estadoChat" role="status" style="margin-top:4px"></small>
   </div>
 </section>
 <fieldset id="opcoes">
@@ -138,6 +150,16 @@ meter{width:100%;height:10px}
     <label class="liga"><input type="checkbox" id="vivoGravar" checked> Salvar a live no PC também</label>
   </div>
   <div class="cartao">
+    <h2>Atalhos durante o jogo</h2>
+    <small style="margin:4px 0 6px">Clique em um atalho para trocar. Esc cancela e Backspace apaga.</small>
+    <label class="liga" style="margin-bottom:6px"><input type="checkbox" id="usaControle"> Usar também o controle</label>
+    <small id="estadoControle" style="margin-bottom:6px" hidden></small>
+    <div id="tabelaAtalhos"></div>
+    <small id="atalhosOcupados" role="status" style="color:#ff8f91"></small>
+    <button id="atalhosPadrao" style="margin-top:4px">Voltar aos atalhos originais</button>
+    <label class="liga"><input type="checkbox" id="avisosTela" checked> Mostrar avisos por cima do jogo</label>
+  </div>
+  <div class="cartao">
     <h2>Pasta dos vídeos</h2>
     <small id="nomePasta" style="margin:4px 0 8px;overflow-wrap:anywhere"></small>
     <div class="dupla"><button id="pasta">Mudar</button><button id="abrirPasta">Abrir</button></div>
@@ -145,5 +167,6 @@ meter{width:100%;height:10px}
 </fieldset>
 </main>
 <script src="app.js"></script>
+<script src="atalhos.js"></script>
 </body>
 </html>

@@ -1,7 +1,7 @@
 const $ = id => document.getElementById(id);
 let mic = null, camReal = null, ctx = null, fonteMic = null, ganhoMic, ganhoPc, analisador;
 let modo = 'desligada', pegando = false, trocando = Promise.resolve();
-let gravador = null, iniciando = false, juntador = null, limpar = [], inicio = 0, acumulado = 0, fecharDepois = false, vivo = false, espera = false, mudo = null, picoMic = 0, semMicOk = false;
+let gravador = null, iniciando = false, juntador = null, limpar = [], inicio = 0, acumulado = 0, fecharDepois = false, vivo = false, espera = false, mudo = null, picoMic = 0, semMicOk = false, micMudo = false, ficouMudo = false;
 
 const aviso = t => $('aviso').textContent = t;
 const parar = s => s && s.getTracks().forEach(t => t.stop());
@@ -13,7 +13,7 @@ const explicar = e => ({
 }[e.name] || (/ENOSPC/.test(e.message) ? 'O disco está cheio.' : 'Erro: ' + e.message));
 
 /* ---------- ajustes que ficam salvos ---------- */
-const SALVOS = ['economia', 'usaTela', 'usaMic', 'altura', 'fps', 'qualidade', 'usaSom', 'minimizar', 'ruido', 'canto', 'tamanho', 'redonda', 'espelhar', 'recorte', 'fundo', 'desfoque', 'corFundo', 'corPano', 'tolerancia', 'suavidade', 'volPc', 'volMic', 'formato', 'cortar', 'vivoGravar'];
+const SALVOS = ['economia', 'usaTela', 'usaMic', 'altura', 'fps', 'qualidade', 'usaSom', 'minimizar', 'ruido', 'canto', 'tamanho', 'redonda', 'espelhar', 'recorte', 'fundo', 'desfoque', 'corFundo', 'corPano', 'tolerancia', 'suavidade', 'volPc', 'volMic', 'formato', 'cortar', 'vivoGravar', 'linkChat', 'ladoChat', 'opacidadeChat', 'chatNoVideo', 'usaControle', 'avisosTela'];
 const valor = el => el.type === 'checkbox' ? el.checked : el.value;
 try {
   const s = JSON.parse(localStorage.ajustes || '{}');
@@ -173,15 +173,19 @@ async function abrirMic(id) {
       await audio(); fonteMic = ctx.createMediaStreamSource(mic); fonteMic.connect(ganhoMic);
       await listar('audioinput', $('listaMic'), mic); localStorage.microfone = $('listaMic').value; aviso('');
     } catch (e) { $('usaMic').checked = false; aviso(explicar(e)); }
-    $('opcoes').disabled = $('gravar').disabled = false;
+    $('opcoes').disabled = !!gravador; $('gravar').disabled = false;
   }
   $('opMic').hidden = !$('usaMic').checked;
-  $('micEstado').textContent = mic ? 'Nível do microfone' : 'Microfone desligado: sua voz não vai sair';
-  $('micEstado').classList.toggle('desligado', !mic);
+  silenciarMic(false);
 }
 $('usaMic').onchange = () => abrirMic();
 $('ruido').onchange = $('listaMic').onchange = () => abrirMic($('listaMic').value);
-$('volMic').oninput = e => { if (ctx) ganhoMic.gain.value = +e.target.value; };
+function silenciarMic(sim) { micMudo = sim; if (sim) ficouMudo = true; if (ctx) ganhoMic.gain.value = sim ? 0 : +$('volMic').value; mostrarMic(); }
+function mostrarMic() {
+  $('micEstado').textContent = !mic ? 'Microfone desligado: sua voz não vai sair' : micMudo ? 'Microfone mudo: sua voz não vai sair' : 'Nível do microfone';
+  $('micEstado').classList.toggle('desligado', !mic || micMudo);
+}
+$('volMic').oninput = e => { if (ctx && !micMudo) ganhoMic.gain.value = +e.target.value; };
 $('volPc').oninput = e => { if (ctx) ganhoPc.gain.value = +e.target.value; };
 
 /* ---------- testes de som ---------- */
@@ -204,7 +208,7 @@ $('testarMic').onclick = () => testar(async () => {
     if (!mic) return dizer('Não consegui ligar o microfone. Veja se ele está conectado e liberado no Windows.');
     salvarAjustes();
   }
-  await audio();
+  await audio(); silenciarMic(false);
   const destino = ctx.createMediaStreamDestination(); ganhoMic.connect(destino);
   const r = new MediaRecorder(destino.stream), partes = []; r.ondataavailable = e => partes.push(e.data);
   const fim = new Promise(ok => { r.onstop = ok; }); picoMic = 0; r.start();
@@ -362,7 +366,7 @@ async function gravar(aoVivo = false, peloAtalho = false) {
     };
     r.onerror = e => { erro = erro || e.error || new Error('a gravação foi interrompida.'); };
     r.onstop = async () => {
-      const medida = usaTela ? await medir() : null, micMudo = mic && picoMic < .003;
+      const medida = usaTela ? await medir() : null, semVoz = mic && !ficouMudo && picoMic < .003;
       gravador = null; encerrar(); $('estado').textContent = 'Salvando...'; $('gravar').disabled = $('pausar').disabled = true;
       await fila; if (aoVivo) await pc.vivoParar(); if (salvar) await pc.fecharArquivo(false).catch(x => { erro = erro || x; });
       vivo = false; tela(false); await pc.estado(false); mostrarEspaco();
@@ -370,18 +374,21 @@ async function gravar(aoVivo = false, peloAtalho = false) {
       aviso(erro ? `${nomeado} parou com problema. ${explicar(erro)}${onde}` : (aoVivo ? 'Live encerrada. ' : '') + (salvar ? `Salvo em ${caminho} (${(bytes / 1e6).toFixed(1)} MB)` : ''));
       const dicas = [];
       if (medida && medida.fps > 8 && medida.fps < fps * .7 && performance.now() - inicio > 10000) dicas.push(`A tela chegou a só ${Math.round(medida.fps)} quadros por segundo. Se o jogo estava em movimento, limite ele a 60 fps${fps > 30 ? ' e grave em 30 fps' : ' ou grave em 720p'}.`);
-      if (micMudo) dicas.push('O microfone estava ligado, mas não captou nenhum som.');
+      if (semVoz) dicas.push('O microfone estava ligado, mas não captou nenhum som.');
       if (dicas.length) aviso($('aviso').textContent + ' ' + dicas.join(' '));
+      toast(erro ? 'A gravação parou com problema' : aoVivo ? 'Live encerrada' : 'Vídeo salvo', erro ? 'vermelho' : 'verde');
       if (fecharDepois) pc.fechar();
     };
     r.start(1000);
-    gravador = r; vivo = aoVivo; espera = false; picoMic = 0; acumulado = 0; inicio = performance.now();
-    tela(true); aviso((extra || (aoVivo ? 'Para encerrar a live, aperte Ctrl+Shift+F7.' : 'Gravando. Para parar, aperte Ctrl+Shift+F7.')).trim());
+    gravador = r; vivo = aoVivo; espera = false; picoMic = 0; ficouMudo = micMudo; acumulado = 0; inicio = performance.now();
+    tela(true); aviso((extra || (aoVivo ? `Para encerrar a live, aperte ${tecla('gravar')}.` : `Gravando. Para parar, aperte ${tecla('gravar')}.`)).trim());
+    $('tempo').textContent = '00:00:00'; situacao();
     await pc.estado(true, usaTela && !extra && !aoVivo && $('minimizar').checked);
   } catch (e) {
     encerrar(); if (aoVivo) await pc.vivoParar(); if (criou) await pc.fecharArquivo(true); vivo = false; tela(false);
     const m = /(CHAVE|SERVIDOR):(\w+)/.exec(e.message);
     aviso(m ? `Falta ${m[1] === 'CHAVE' ? 'a chave' : 'o servidor'} de ${NOMES[m[2]]}. Preencha no quadro "Ao vivo".` : explicar(e));
+    toast('Não consegui começar. Veja o gravador.', 'vermelho');
   }
   iniciando = false;
 }
@@ -447,13 +454,6 @@ pc.aoVivo(m => {
   if (!d) { d = document.createElement('div'); d.id = 'e_' + m.id; d.append(document.createElement('i'), document.createElement('span')); $('estados').append(d); }
   d.className = m.estado; d.lastChild.textContent = NOMES[m.id].split(' ')[0] + ': ' + m.texto;
 });
-pc.aoAgir(a => {
-  if (a === 'gravar') gravador ? finalizar() : gravar(false, true);
-  else if (a === 'pausar') pausar();
-  else if (a === 'salvar-e-fechar') { fecharDepois = true; gravador ? finalizar() : pc.fechar(); }
-  else mudarModo(a);
-});
-
 const amostras = new Float32Array(1024);
 setInterval(() => {
   if (gravador) {
@@ -470,7 +470,6 @@ setInterval(() => {
 (async () => {
   const i = await pc.inicio();
   $('nomePasta').textContent = i.pasta; arquivos.imagem = i.imagem; arquivos.video = i.video;
-  if (i.ocupadas.length) aviso('Atalho já usado por outro programa: ' + i.ocupadas.join(', '));
   await montarPlataformas(); $('formato').onchange();
   await listarFontes(); mostrar(); mostrarEspaco();
   if ($('usaMic').checked) await abrirMic(localStorage.microfone); // volta como estava da última vez
