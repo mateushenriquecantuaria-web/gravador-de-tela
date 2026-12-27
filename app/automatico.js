@@ -8,6 +8,8 @@ exports.preparar = ({ janela, config, salvar, pastaVideos }) => {
   const pc = { placas: [], pentes: null, integrada: false, memoria: 0, ramTotal: os.totalmem(), get ramLivre() { return os.freemem(); } };
   let motor = null, descobrindo = null, amostra = null, jogo = null, automatico = true, sessao = null, testando = null, seguidas = 0, preferencias = { maximo: 1080, fps: 30 };
   config.jogos ??= {};
+  // Da 2.2 à 2.3, "Só o jogo" perdia quadros por culpa do programa, e não do jogo: esquece o que foi aprendido errado.
+  if (!config.reaprender) { config.reaprender = 1; for (const [k, j] of Object.entries(config.jogos)) if (!j.travado) delete config.jogos[k]; salvar(); }
 
   /* ---------- conhecer o PC ---------- */
   const vigia = new Worker(path.join(__dirname, 'sistema.js')), monitores = new Map(); let vez = 0, soube;

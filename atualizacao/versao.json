@@ -1,11 +1,11 @@
 {
-  "versao": "2.3.0",
+  "versao": "2.3.1",
   "motor": "45.8.2",
-  "arquivo": "app-2.3.0.asar.gz",
-  "tamanho": 4857075,
-  "sha256": "dc67e4031f30962bdd4c5a5872d9d2b147b5e7621b48c66faf240eaba3c09aa9",
+  "arquivo": "app-2.3.1.asar.gz",
+  "tamanho": 4857260,
+  "sha256": "58c905ea3a55c2db5f6628a188c6c2bd693c6eb308125a8d49a06bbfce40dcf9",
   "novidades": [
-    "Atualização com um clique, pelo próprio programa",
-    "Live mais leve, com a resolução adaptada a cada jogo"
+    "Corrige os quadros perdidos em Só o jogo: a imagem volta a ficar lisa",
+    "Corrige o tempo do vídeo gravado sem câmera"
   ]
 }

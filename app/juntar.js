@@ -27,7 +27,7 @@ onmessage = ({ data: o }) => {
   const usar = f => { if (tela) tela.close(); tela = f; novaTela = true; };
   function avancar() {
     const agora = performance.now();
-    while (emFila.length && (agora - emFila[0].t >= atraso || emFila.length > 5)) { usar(emFila.shift().f); if (segurar && agora > segurar) segurar = 0; }
+    while (emFila.length && (agora - emFila[0].t >= atraso || emFila.length > 12)) { usar(emFila.shift().f); if (segurar && agora > segurar) segurar = 0; }
     if (segurar && agora > segurar + 1200) segurar = 0; // tela parada não manda imagem nova
   }
   // Canto e tamanho da câmera podem mudar no meio da gravação.
@@ -145,9 +145,7 @@ onmessage = ({ data: o }) => {
     const estado = `${mostrarCam}|${coberta}`, mudou = novaTela || (novaCam && (mostrarCam || !o.tela)) || estado !== estadoPronto;
     const leve = o.tela && !emPe && !coberta && !leveFalhou && FORMATOS.includes(tela.format) && tela.visibleRect.width === L && tela.visibleRect.height === A;
     let f;
-    if (leve && !(cam && mostrarCam)) { // sem câmera por cima, a imagem da tela segue direto para o compressor
-      f = new VideoFrame(tela, { timestamp }); novaTela = novaCam = false; if (pronto) pronto.init = null; if (mudou) { montados++; leves++; }
-    } else if (leve) {
+    if (leve) {
       try {
         if (mudou || !pronto?.init) { novaTela = novaCam = false; await montarLeve(); montados++; leves++; }
         f = new VideoFrame(pronto.b, { ...pronto.init, timestamp });
@@ -174,12 +172,24 @@ onmessage = ({ data: o }) => {
 
   async function ler(stream, chegou, guardar) {
     const r = stream.getReader(); if (guardar) guardar(r);
-    for (;;) { const { done, value } = await r.read(); if (done) return; chegou(value); }
+    for (;;) { const { done, value } = await r.read(); if (done) return; await chegou(value); }
   }
   // A tela pode ser trocada no meio: a última imagem fica até a nova chegar.
   let leitor = null;
-  const lerTela = s => { let meu; ler(s, f => { if (leitor !== meu) return f.close(); if (inicio) chegaram++;
-    const t = performance.now(); if (!atraso || !tela) usar(f); else if (t < segurar) f.close(); else emFila.push({ f, t }); }, r => { leitor = meu = r; }).catch(() => {}); };
+  // A captura tem poucas vagas para imagens. Se a fila do atraso segurasse as originais, ela pararia de mandar novas:
+  // por isso guarda uma cópia e devolve a vaga na hora.
+  const livres = [];
+  async function copiar(f) {
+    try {
+      if (!FORMATOS.includes(f.format)) throw 0;
+      const n = f.allocationSize(); let b = livres.pop(); if (b?.byteLength !== n) b = new ArrayBuffer(n);
+      const layout = await f.copyTo(b), c = new VideoFrame(b, { format: f.format, codedWidth: f.visibleRect.width, codedHeight: f.visibleRect.height, displayWidth: f.displayWidth, displayHeight: f.displayHeight, layout, colorSpace: f.colorSpace.toJSON(), timestamp: f.timestamp });
+      if (livres.length < 2) livres.push(b); return c;
+    } catch { return null; } finally { f.close(); }
+  }
+  const lerTela = s => { let meu; ler(s, async f => { if (leitor !== meu) return f.close(); if (inicio) chegaram++;
+    const t = performance.now(); if (!atraso || !tela) return usar(f); if (t < segurar) return f.close();
+    const c = await copiar(f); if (!c) return; if (leitor !== meu || !atraso) return c.close(); emFila.push({ f: c, t }); }, r => { leitor = meu = r; }).catch(() => {}); };
   if (o.tela) lerTela(o.tela);
   trocarTela = s => { soltarFila(); leitor?.cancel().catch(() => {}); leveFalhou = false; lerTela(s); };
   if (o.cam) ler(o.cam, f => { if (cam) cam.close(); cam = f; novaCam = camMudou = true; });
