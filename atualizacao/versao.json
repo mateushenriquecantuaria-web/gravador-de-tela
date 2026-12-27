@@ -1,11 +1,12 @@
 {
-  "versao": "2.3.2",
+  "versao": "2.4.0",
   "motor": "45.8.2",
-  "arquivo": "app-2.3.2.asar.gz",
-  "tamanho": 4861522,
-  "sha256": "a103c4c18706961fb758d1b97365e4afd26184279514f5ab14b03d0648f319fb",
+  "arquivo": "app-2.4.0.asar.gz",
+  "tamanho": 4864566,
+  "sha256": "5ac62e62dddf352465c92e3833e38b8546be08cda1e904d959afacb30001207e",
   "novidades": [
-    "Corrige vídeos que saíam sem som quando o PC estava ocupado",
-    "Recupera sozinho o som dos vídeos que já saíram mudos"
+    "Vigia do som do PC: religa sozinho se ele cair ou se você trocar de fone",
+    "Avisa por cima do jogo quando a gravação está sem som",
+    "Confere o som no fim e mostra o resultado em Ajustes, Som"
   ]
 }

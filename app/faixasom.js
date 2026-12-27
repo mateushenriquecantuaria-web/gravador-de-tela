@@ -67,6 +67,23 @@ async function consertar(arq, som = process.platform === 'win32' ? 'aac' : 'opus
     await fs.promises.utimes(tmp, datas.atime, datas.mtime); await fs.promises.rename(tmp, arq); return true;
   } catch (e) { await fs.promises.rm(tmp, { force: true }); throw e; }
 }
+// Confere no arquivo pronto se a faixa de som foi declarada e tem dados. Devolve null se não der para saber.
+async function temSom(arq) {
+  const d = await fs.promises.open(arq, 'r');
+  try {
+    const { size } = await d.stat(); let id = 0, vistos = 0;
+    for (let a = 0; a + 16 <= size;) {
+      const c = Buffer.alloc(16); await d.read(c, 0, 16, a); let n = c.readUInt32BE(0); const tipo = c.toString('latin1', 4, 8); if (n === 1) n = Number(c.readBigUInt64BE(8)); if (n < 8) return null;
+      if (tipo === 'moov' || tipo === 'moof') {
+        const b = Buffer.alloc(n); await d.read(b, 0, n, a);
+        if (tipo === 'moov') { const t = dentroDe(b, 'trak').find(x => x.includes('soun')); if (!t) return false; id = numero(t); }
+        else { vistos++; if (dentroDe(b, 'traf').some(t => dentroDe(t, 'tfhd')[0].readUInt32BE(12) === id)) return true; }
+      }
+      a += n;
+    }
+    return vistos ? false : null;
+  } finally { await d.close(); }
+}
 async function consertarPasta(pasta) {
   let n = 0;
   try {
@@ -75,4 +92,4 @@ async function consertarPasta(pasta) {
   } catch {}
   return n;
 }
-module.exports = { Inicio, consertar, consertarPasta };
+module.exports = { Inicio, consertar, consertarPasta, temSom };

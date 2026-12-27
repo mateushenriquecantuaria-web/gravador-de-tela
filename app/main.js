@@ -135,11 +135,13 @@ ipcMain.handle('escrever', (_, dados) => new Promise((ok, falha) => {
   if (!arquivo) return falha(new Error('o arquivo não está aberto.'));
   arquivo.fluxo.write(arquivo.ritmo.processar(arquivo.inicio.processar(Buffer.from(dados))), e => e ? falha(e) : ok());
 }));
-ipcMain.handle('fechar-arquivo', async (_, apagar) => {
-  if (!arquivo) return;
+ipcMain.handle('fechar-arquivo', async (_, apagar, som) => {
+  if (!arquivo) return null;
   const { fluxo, caminho, ritmo } = arquivo; arquivo = null;
   await new Promise(ok => { fluxo.once('close', ok); fluxo.end(ritmo.resto()); if (fluxo.destroyed) ok(); });
-  if (apagar) fs.rmSync(caminho, { force: true }); // só o arquivo vazio que acabou de ser criado
+  if (apagar) { fs.rmSync(caminho, { force: true }); return null; } // só o arquivo vazio que acabou de ser criado
+  if (!som) return null;
+  await faixaSom.consertar(caminho, som).catch(() => false); return faixaSom.temSom(caminho).catch(() => null);
 });
 ipcMain.handle('estado', (_, on, minimizar) => {
   gravando = on; jogo.gravando(on);

@@ -355,13 +355,16 @@ async function gravar(aoVivo = false, peloAtalho = false) {
     r.onerror = e => { erro = erro || e.error || new Error('a gravação foi interrompida.'); };
     r.onstop = async () => {
       const medida = usaTela ? await medir() : null, semVoz = mic && !ficouMudo && picoMic < .003;
-      gravador = null; encerrar(); $('estado').textContent = 'Salvando...'; $('gravar').disabled = $('pausar').disabled = true;
-      await fila; if (aoVivo) await pc.vivoParar(); if (salvar) await pc.fecharArquivo(!gravouAlgo).catch(x => { erro = erro || x; });
+      const v = vigia; gravador = null;
+      const canaisFim = somAtual; encerrar(); somAtual = canaisFim; $('estado').textContent = 'Salvando...'; $('gravar').disabled = $('pausar').disabled = true;
+      await fila; if (aoVivo) await pc.vivoParar(); const conferido = salvar ? await pc.fecharArquivo(!gravouAlgo, somNoArquivo).catch(x => { erro = erro || x; }) : null;
+      const doSom = vigia === v ? resumoSom(conferido) : []; somAtual = null;
       vivo = false; tela(false); await pc.estado(false); mostrarEspaco();
       const nomeado = aoVivo ? 'A live' : 'A gravação', onde = salvar ? ` O que foi gravado até ali está em ${caminho}` : '';
       aviso(erro ? `${nomeado} parou com problema. ${explicar(erro)}${onde}` : (aoVivo ? 'Live encerrada. ' : '') + (salvar ? `Salvo em ${caminho} (${(bytes / 1e6).toFixed(1)} MB)` : ''));
       const dicas = daTela ? await pc.antigoParar(medida && !mexeuFonte ? medida.fps / fps : null, (performance.now() - inicio + acumulado) / 1000).catch(() => []) : [];
       if (daTela && !mexeuFonte && !dicas.length && medida && medida.fps > 8 && medida.fps < fps * .7 && performance.now() - inicio > 10000) dicas.push(`A tela chegou a só ${Math.round(medida.fps)} quadros por segundo. Se o jogo estava em movimento, limite ele a 60 fps${fps > 30 ? ' e grave em 30 fps' : ' ou grave em 720p'}.`);
+      if (gravouAlgo) dicas.unshift(...doSom);
       if (!gravouAlgo && !erro) aviso('O jogo não ficou na frente, então nada foi gravado.');
       if (semVoz && gravouAlgo) dicas.push('O microfone estava ligado, mas não captou nenhum som.');
       if (dicas.length) aviso($('aviso').textContent + ' ' + dicas.join(' '));

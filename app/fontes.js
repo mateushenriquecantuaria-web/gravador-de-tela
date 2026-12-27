@@ -170,10 +170,12 @@ async function capturar(fps, altura, comSom) {
   return { id, video: t.getVideoTracks()[0], som: t.getAudioTracks()[0] || null, semSom: comSom && !t.getAudioTracks()[0], parar: () => parar(t) };
 }
 async function ligarSomFonte(f) {
-  if (!f.som) return; await audio();
-  f.no = ctx.createMediaStreamSource(new MediaStream([f.som])); f.porta = ctx.createGain(); f.no.connect(f.porta).connect(ganhoPc);
+  if (eAparelho(f.id)) return usarSom(null); // o som da placa de captura é cuidado à parte
+  if (!f.comSom) return; await audio();
+  f.porta = ctx.createGain(); f.porta.connect(ganhoPc); const no = f.som && ctx.createMediaStreamSource(new MediaStream([f.som])); if (no) no.connect(f.porta);
+  usarSom(f.vigiado = { faixa: f.som, no, alvo: f.porta });
 }
-const soltarFonte = f => { if (!f) return; f.solta = true; f.no?.disconnect(); f.porta?.disconnect(); f.parar(); };
+const soltarFonte = f => { if (!f) return; f.solta = true; soltarSom(f.vigiado); f.porta?.disconnect(); f.parar(); };
 async function comecarFonte(fps, altura, comSom) {
   mexeuFonte = false;
   const f = atual = { ...await capturar(fps, altura, comSom), fps, altura, comSom }; esperandoFonte = false; pc.vigiar(f.id === 'jogo');

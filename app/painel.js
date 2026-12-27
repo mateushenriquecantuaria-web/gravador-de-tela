@@ -111,22 +111,15 @@ pc.ouvir('fila', f => {
 /* ---------- gravação direta ---------- */
 const querDireto = () => $('direto').checked && $('usaTela').checked && !eAparelho($('fonte').value) && $('fonte').value !== 'jogo';
 const situacaoCam = () => ({ ligada: modo !== 'desligada', canto: $('canto').value, tamanho: +$('tamanho').value, redonda: $('redonda').checked });
-async function somDoPc() { // só o som: a imagem vem da placa de vídeo
-  await pc.usarFonte($('fonte').value, true);
-  const pedir = () => navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { max: 1 } }, audio: SOM_PC });
-  let t = await pedir().catch(() => null), som = t?.getAudioTracks()[0]; if (!som) { parar(t); return null; }
-  t.getVideoTracks().forEach(v => v.stop()); await esperar(250);
-  if (som.readyState === 'ended') { t = await pedir().catch(() => null); som = t?.getAudioTracks()[0]; } // neste PC o som depende da imagem
-  limpar.push(() => parar(t)); return som || null;
-}
 // Devolve true se começou. Se não der, o programa grava do jeito compatível.
 async function gravarDireto(plano, nome) {
   motor.postMessage({ leve: true, fixo: true, soltarIA: true, alivio: 0 });
   await audio();
-  const somPc = $('usaSom').checked ? await somDoPc() : null, destino = ctx.createMediaStreamDestination(); destino.channelCount = 2;
+  const pego = $('usaSom').checked ? await pegarSom() : null, somPc = pego?.faixa || null, destino = ctx.createMediaStreamDestination(); destino.channelCount = 2;
   const m = mudo = ctx.createGain(), silencio = ctx.createConstantSource(), fonte = somPc && ctx.createMediaStreamSource(new MediaStream([somPc])), c = camSaida.clone();
   m.connect(destino); ganhoMic.connect(m); ganhoPc.connect(m); silencio.offset.value = 0; silencio.connect(destino); silencio.start(); if (fonte) fonte.connect(ganhoPc);
-  limpar.push(() => { silencio.stop(); ganhoMic.disconnect(m); ganhoPc.disconnect(m); mudo = null; if (fonte) fonte.disconnect(); c.stop(); motor.postMessage({ fixo: false, alivio: 0 }); });
+  const som = { faixa: somPc, no: fonte, alvo: ganhoPc, extra: pego?.parar }; if ($('usaSom').checked) usarSom(som);
+  limpar.push(() => { silencio.stop(); ganhoMic.disconnect(m); ganhoPc.disconnect(m); mudo = null; soltarSom(som); c.stop(); motor.postMessage({ fixo: false, alivio: 0 }); });
   const stream = new MediaStream([c, ...destino.stream.getAudioTracks()]);
   let r = null, fila = Promise.resolve(), erro = null, ordem = Promise.resolve();
   // Câmera e som vão para um arquivo à parte, que começa um pouco antes da tela.
@@ -160,8 +153,8 @@ async function gravarDireto(plano, nome) {
         $('estado').textContent = 'Salvando...'; $('gravar').disabled = $('pausar').disabled = true;
         if (!pausada) { await pc.diretoPararTela().catch(() => {}); await desligarSom().catch(x => { erro ??= x; }); }
         const semVoz = mic && !ficouMudo && picoMic < .003, f = await pc.diretoParar().catch(x => ({ erro: x.message }));
-        gravador = null; encerrar(); tela(false); await pc.estado(false); mostrarEspaco(); tirarFoto();
-        const dicas = [...(f?.dicas || []), ...(semVoz ? ['O microfone estava ligado, mas não captou nenhum som.'] : [])], falhou = erro || f?.erro;
+        const doSom = resumoSom(); gravador = null; encerrar(); tela(false); await pc.estado(false); mostrarEspaco(); tirarFoto();
+        const dicas = [...doSom, ...(f?.dicas || []), ...(semVoz ? ['O microfone estava ligado, mas não captou nenhum som.'] : [])], falhou = erro || f?.erro;
         aviso([erro ? 'A gravação parou com problema. ' + explicar(erro) : '', f?.erro ? 'Não consegui finalizar o vídeo. As partes estão guardadas; tente de novo na aba Vídeos.' : f?.depois ? (f.esperando ? 'Gravação guardada. Ela espera o jogo fechar para juntar a câmera.' : 'Juntando a câmera ao vídeo...') : f ? 'Salvo em ' + f.caminho : '', ...dicas].filter(Boolean).join(' '));
         toast(falhou ? 'A gravação parou com problema' : f?.depois ? 'Gravação guardada' : 'Vídeo salvo', falhou ? 'vermelho' : 'verde');
         if (vista === 'videosVista') listarVideos(); if (fecharDepois) pc.fechar();
