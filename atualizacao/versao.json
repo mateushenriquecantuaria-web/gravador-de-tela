@@ -1,12 +1,12 @@
 {
-  "versao": "2.6.0",
+  "versao": "2.6.1",
   "motor": "45.8.2",
-  "arquivo": "app-2.6.0.asar.gz",
-  "tamanho": 4875909,
-  "sha256": "635efd0c917e95e61dba22d8e587564a3c100467edbb853833d2502d59e9b7a6",
+  "arquivo": "app-2.6.1.asar.gz",
+  "tamanho": 4876840,
+  "sha256": "8bc0d21bda14f1a72954aeecaa8c22954b0520829bb6a53492d2f976ca7f4669",
   "novidades": [
-    "Câmera com fundo quase não usa mais o vídeo integrado no modo leve",
-    "Adicione quantas plataformas de live quiser",
-    "Mostra quanta internet de envio as plataformas marcadas pedem"
+    "Som sem os cortes curtos que apareciam a cada 3 segundos, em qualquer jogo",
+    "Conserta sozinho o som dos vídeos já gravados",
+    "Mais folga para o som quando o PC está ocupado"
   ]
 }

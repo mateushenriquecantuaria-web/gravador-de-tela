@@ -84,12 +84,32 @@ async function temSom(arq) {
     return vistos ? false : null;
   } finally { await d.close(); }
 }
+// Fecha os buracos entre os pacotes de som de um vídeo já gravado. Só troca números de lugar fixo: nada é recomprimido.
+async function fecharBuracos(arq) {
+  const Ritmo = require('./ritmo.js'), r = new Ritmo(30), datas = await fs.promises.stat(arq), d = await fs.promises.open(arq, 'r'), trocas = [];
+  try {
+    let vistos = 0, maior = 0;
+    for (let a = 0; a + 16 <= datas.size;) {
+      const c = Buffer.alloc(16); await d.read(c, 0, 16, a); let n = c.readUInt32BE(0); const tipo = c.toString('latin1', 4, 8); if (n === 1) n = Number(c.readBigUInt64BE(8)); if (n < 8 || a + n > datas.size) break;
+      if (tipo === 'moov' || tipo === 'moof') {
+        const b = Buffer.alloc(n); await d.read(b, 0, n, a);
+        if (tipo === 'moov') { r.lerInicio(b); if (!r.som) return false; }
+        else { maior = Math.max(maior, r.acertarSom(b)); trocas.push([a, b]); if (++vistos === 5 && maior < 40) return false; } // este já está certo
+      }
+      a += n;
+    }
+    if (maior < 40) return false;
+  } finally { await d.close(); }
+  const w = await fs.promises.open(arq, 'r+');
+  try { for (const [a, b] of trocas) await w.write(b, 0, b.length, a); } finally { await w.close(); }
+  await fs.promises.utimes(arq, datas.atime, datas.mtime); return true;
+}
 async function consertarPasta(pasta) {
   let n = 0;
   try {
     const l = (await fs.promises.readdir(pasta)).filter(x => /^gravacao_.*\.mp4$/.test(x)).sort().slice(-60);
-    for (const x of l) if (await consertar(path.join(pasta, x)).catch(() => false)) n++;
+    for (const x of l) { if (await consertar(path.join(pasta, x)).catch(() => false)) n++; await fecharBuracos(path.join(pasta, x)).catch(() => {}); }
   } catch {}
   return n;
 }
-module.exports = { Inicio, consertar, consertarPasta, temSom };
+module.exports = { Inicio, fecharBuracos, consertar, consertarPasta, temSom };

@@ -162,7 +162,7 @@ const SOM_PC = { echoCancellation: false, noiseSuppression: false, autoGainContr
 /* ---------- microfone ---------- */
 function audio() {
   if (!ctx) {
-    ctx = new AudioContext({ sampleRate: 48000 }); ganhoMic = ctx.createGain(); ganhoPc = ctx.createGain();
+    ctx = new AudioContext({ sampleRate: 48000, latencyHint: .05 }); ganhoMic = ctx.createGain(); ganhoPc = ctx.createGain();
     analisador = ctx.createAnalyser(); ganhoMic.connect(analisador); analisadorPc = ctx.createAnalyser(); ganhoPc.connect(analisadorPc);
     ganhoMic.gain.value = +$('volMic').value; ganhoPc.gain.value = +$('volPc').value;
   }
