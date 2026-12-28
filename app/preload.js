@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('pc', {
   atalhos: chamar('atalhos'), soltarAtalhos: chamar('soltar-atalhos'), mudarAtalho: chamar('mudar-atalho'), atalhosPadrao: chamar('atalhos-padrao'),
   celular: chamar('celular'), celularEstado: e => ipcRenderer.send('celular-estado', e),
   celularFoto: f => ipcRenderer.send('celular-foto', f),
+  saidaSom: chamar('saida-som'),
   avisar: chamar('avisar'), chat: chamar('chat'), foto: chamar('foto'),
   preferencias: chamar('preferencias'), plano: chamar('plano'), vigiar: chamar('vigiar'), diretoComecar: chamar('direto-comecar'), diretoSomInicio: chamar('direto-som-inicio'), diretoSom: chamar('direto-som'),
   diretoEvento: chamar('direto-evento'), diretoPausar: chamar('direto-pausar'), diretoContinuar: chamar('direto-continuar'), diretoPararTela: chamar('direto-parar-tela'), diretoParar: chamar('direto-parar'),

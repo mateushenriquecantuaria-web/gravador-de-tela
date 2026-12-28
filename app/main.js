@@ -119,6 +119,7 @@ ipcMain.handle('escolher-pasta', async () => {
 });
 ipcMain.handle('abrir-pasta', () => { fs.mkdirSync(pastaVideos(), { recursive: true }); return shell.openPath(pastaVideos()); });
 
+ipcMain.handle('saida-som', (_, rotulo) => require('./fone.js').perguntar(String(rotulo)));
 ipcMain.handle('espaco-livre', async () => {
   let p = pastaVideos(); while (!fs.existsSync(p) && path.dirname(p) !== p) p = path.dirname(p);
   try { const s = await fs.promises.statfs(p); return s.bavail * s.bsize; } catch { return null; }

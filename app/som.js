@@ -39,7 +39,7 @@ async function misturar(saida) {
   misturaPronta ??= ctx.audioWorklet.addModule('mistura.js').then(() => true, e => { console.warn('mistura:', e); return false; });
   if (!await misturaPronta) { ganhoMic.connect(saida); ganhoPc.connect(saida); return () => { ganhoMic.disconnect(saida); ganhoPc.disconnect(saida); }; }
   const n = misturador = new AudioWorkletNode(ctx, 'mistura', { numberOfInputs: 2, numberOfOutputs: 1, outputChannelCount: [2], channelCount: 2, channelCountMode: 'explicit' });
-  n.port.postMessage({ abaixar: $('abaixarJogo').checked }); n.dados = null; let avisou = false;
+  n.port.postMessage({ abaixar: $('abaixarJogo').checked, fone: usaFone() }); n.dados = null; let avisou = false;
   n.port.onmessage = e => {
     n.dados = e.data; if (vigia) vigia.mistura = e.data;
     if (e.data.eco && !avisou && mic && !micMudo && gravador) { avisou = true; toast('O microfone está pegando o som do jogo. Use fone de ouvido', 'amarelo'); }

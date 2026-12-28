@@ -1,12 +1,12 @@
 {
-  "versao": "2.8.0",
+  "versao": "2.8.1",
   "motor": "45.8.2",
-  "arquivo": "app-2.8.0.asar.gz",
-  "tamanho": 4900835,
-  "sha256": "8c92b68a07103d63af3dc86903b806ba655cf0ef7aa1d0a6d651c9b2b529ccd2",
+  "arquivo": "app-2.8.1.asar.gz",
+  "tamanho": 4902941,
+  "sha256": "1dbd87c3bfa6fb72558f0182d3ad4abf46629e14d1c26a18e0fe12ce3c15a6d1",
   "novidades": [
-    "Som do jogo e da sua voz em faixas separadas, para editar",
-    "Botão Separar sons, em Vídeos",
-    "A webcam que trava com a placa de captura volta sozinha"
+    "Reconhece quando há fone de ouvido e avisa quando ele é ligado ou desligado",
+    "No fone, o microfone não corta mais a sua voz",
+    "Som do jogo e da sua voz em faixas separadas, para editar"
   ]
 }

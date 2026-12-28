@@ -7,7 +7,7 @@ class Mistura {
   constructor() {
     this.mic = new Float32Array(JANELA); this.pc = new Float32Array(JANELA); this.i = 0; this.n = 0; this.somaM = this.somaP = 0;
     this.eco = false; this.ligacao = 0; this.vazao = 0; this.ruido = .001; this.voz = 0; this.fala = 0; this.falou = 0; this.calmo = 0; this.picos = 0;
-    this.gMic = 1; this.gPc = 1; this.gLim = 1; this.abaixar = true;
+    this.gMic = 1; this.gPc = 1; this.gLim = 1; this.abaixar = true; this.fone = false;
     this.fila = [new Float32Array(ADIANTE), new Float32Array(ADIANTE)]; this.pico = new Float32Array(ADIANTE); this.j = 0; this.maior = 0;
   }
   // Compara o volume dos dois ao longo do tempo: se o microfone sobe e desce junto com o jogo, é eco.
@@ -22,7 +22,8 @@ class Mistura {
       melhor = Math.max(melhor, (mp / c - sm * sp / c / c) / Math.sqrt(vm * vp));
     }
     this.ligacao = melhor;
-    if (melhor > .6) { this.eco = true; this.calmo = 0; } else if (melhor < .25 && ++this.calmo > 15) this.eco = false;
+    if (this.fone) { this.eco = false; this.calmo = 0; } // no fone, o que sobe junto com o jogo é a pessoa falando
+    else if (melhor > .6) { this.eco = true; this.calmo = 0; } else if (melhor < .25 && ++this.calmo > 15) this.eco = false;
     const r = []; for (let k = 0; k + 12 < q; k += 3) { let t = 0; for (let a = 0; a <= 12; a++) t = Math.max(t, em(this.pc, k + a)); if (t > .01) r.push(em(this.mic, k) / t); }
     if (r.length > 40) { r.sort((a, b) => a - b); this.vazao = r[Math.floor(r.length * .6)]; }
   }
