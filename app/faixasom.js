@@ -108,15 +108,23 @@ async function fecharBuracos(arq) {
 // lê aos poucos: chega na imagem, o som ainda não foi lido, e ele corta. Aqui o vídeo é regravado com os dois lado a lado.
 // Nada é recomprimido. O original só é trocado depois da cópia pronta.
 const RASCUNHO = '.arrumando', espera = ms => new Promise(ok => setTimeout(ok, ms));
-async function organizar(arq) {
-  const { app } = require('electron'), exe = app.isPackaged ? path.join(process.resourcesPath, 'ffmpeg.exe') : process.env.FFMPEG_TESTE || 'ffmpeg';
+const comando = () => { const { app } = require('electron'); return app.isPackaged ? path.join(process.resourcesPath, 'ffmpeg.exe') : process.env.FFMPEG_TESTE || 'ffmpeg'; };
+const rodar = args => new Promise(ok => { const p = require('child_process').spawn(comando(), ['-nostdin', '-hide_banner', '-loglevel', 'error', '-y', ...args], { windowsHide: true, stdio: 'ignore' }); p.on('error', () => ok(false)); p.on('close', c => ok(c === 0)); });
+const NOMES = ['Tudo junto', 'Jogo', 'Voz'];
+// Som separado que ficou sem juntar (PC desligou, disco cheio) vira um arquivo comum ao lado do vídeo.
+function salvarParte(c) { const m = /^(.*)\.(jogo|voz)\.parte$/.exec(c); try { if (fs.statSync(c).size) fs.renameSync(c, `${m[1]}_${m[2]}.m4a`); else fs.rmSync(c); } catch {} }
+async function separar(arq) { // um arquivo para o jogo e outro para a voz, sem recomprimir
+  const base = arq.replace(/\.\w+$/, ''), feitos = [];
+  for (const [i, q] of [[1, 'jogo'], [2, 'voz']]) { const s = `${base}_${q}.m4a`, t = s + RASCUNHO; if (!await rodar(['-i', arq, '-map', '0:a:' + i, '-c', 'copy', '-movflags', '+faststart', '-f', 'mp4', t])) { fs.rmSync(t, { force: true }); throw new Error('não consegui separar os sons desse vídeo.'); } fs.renameSync(t, s); feitos.push(s); }
+  return feitos;
+}
+async function organizar(arq, sons = []) {
   const antes = await fs.promises.stat(arq), disco = await fs.promises.statfs(path.dirname(arq)).catch(() => null), tmp = arq + RASCUNHO;
-  if (disco && disco.bavail * disco.bsize < antes.size * 1.05 + 5e8) return false; // sem espaço para a cópia
+  if (disco && disco.bavail * disco.bsize < antes.size * 1.1 + 5e8) return false; // sem espaço para a cópia
   try {
-    const certo = await new Promise(ok => {
-      const p = require('child_process').spawn(exe, ['-nostdin', '-hide_banner', '-loglevel', 'error', '-y', '-i', arq, '-map', '0:v', '-map', '0:a?', '-c', 'copy', ...(antes.size < 2e9 ? ['-movflags', '+faststart'] : []), '-f', 'mp4', tmp], { windowsHide: true, stdio: 'ignore' });
-      p.on('error', () => ok(false)); p.on('close', c => ok(c === 0));
-    });
+    const certo = await rodar(['-i', arq, ...sons.flatMap(s => ['-i', s]), '-map', '0:v', '-map', '0:a?', ...sons.flatMap((_, i) => ['-map', `${i + 1}:a`]), '-c', 'copy',
+      ...(sons.length ? NOMES.flatMap((n, i) => [`-metadata:s:a:${i}`, 'title=' + n, `-metadata:s:a:${i}`, 'handler_name=' + n, `-disposition:a:${i}`, i ? '0' : 'default']) : []),
+      ...(antes.size < 2e9 ? ['-movflags', '+faststart'] : []), '-f', 'mp4', tmp]);
     if (!certo || (await fs.promises.stat(tmp)).size < antes.size * .97) throw new Error('cópia incompleta');
     await fs.promises.utimes(tmp, antes.atime, antes.mtime);
     for (let i = 0; ; i++) try { await fs.promises.rename(tmp, arq); return true; } catch (e) { if (i === 4) throw e; await espera(400); } // antivírus ou player segurando o arquivo
@@ -150,6 +158,7 @@ async function consertarPasta(pasta, parar = () => false) {
   let n = 0;
   try {
     for (const x of await fs.promises.readdir(pasta)) if (/^gravacao_.*\.mp4\.arrumando$/.test(x)) await fs.promises.rm(path.join(pasta, x), { force: true }).catch(() => {});
+    for (const x of await fs.promises.readdir(pasta)) if (/^gravacao_.*\.(jogo|voz)\.parte$/.test(x) && !parar()) salvarParte(path.join(pasta, x));
     const l = (await fs.promises.readdir(pasta)).filter(x => /^gravacao_.*\.mp4$/.test(x)).sort().slice(-60);
     for (const x of l) {
       const arq = path.join(pasta, x); if (parar()) break;
@@ -160,4 +169,4 @@ async function consertarPasta(pasta, parar = () => false) {
   } catch {}
   return n;
 }
-module.exports = { Inicio, organizar, somAtrasado, fecharBuracos, consertar, consertarPasta, temSom };
+module.exports = { Inicio, organizar, separar, salvarParte, somAtrasado, fecharBuracos, consertar, consertarPasta, temSom };

@@ -103,7 +103,7 @@ pc.ouvir('frente', f => { const antes = frente; frente = f; if (!antes) listarFo
 // A troca de programa é percebida em centésimos de segundo. O atraso, em milésimos, esconde esse intervalo.
 let atrasoSom = null;
 const atrasoDa = f => !f || eAparelho(f.id) ? 0 : f.id === 'jogo' ? 150 : 60; // na tela comum, só o bastante para acertar o compasso
-function acertarAtraso() { juntador?.postMessage({ atraso: atrasoDa(atual) }); if (atrasoSom) atrasoSom.delayTime.value = atrasoDa(atual) / 1000; }
+function acertarAtraso() { juntador?.postMessage({ atraso: atrasoDa(atual) }); if (atrasoSom) atrasoSom.delayTime.value = atrasoDa(atual) / 1000; for (const a of atrasosSeparados) a.delayTime.value = atrasoDa(atual) / 1000 + SEPARADO; }
 // Na gravação comum, o que acontece fora do jogo nem entra no vídeo.
 function sairDoAr() { foraDoAr = true; acertarPausa(); toast('Fora do jogo: a gravação espera ele voltar', 'amarelo'); }
 function voltouAoAr() { if (!foraDoAr || atual?.coberta) return; foraDoAr = false; acertarPausa(); toast('Gravando o jogo', 'verde'); }

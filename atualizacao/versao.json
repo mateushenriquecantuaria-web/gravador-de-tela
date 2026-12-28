@@ -1,12 +1,12 @@
 {
-  "versao": "2.7.2",
+  "versao": "2.8.0",
   "motor": "45.8.2",
-  "arquivo": "app-2.7.2.asar.gz",
-  "tamanho": 4899186,
-  "sha256": "f762e4901c4ac90459420d20bf460f2f073447f5304c679517f38e2dfae990d6",
+  "arquivo": "app-2.8.0.asar.gz",
+  "tamanho": 4900835,
+  "sha256": "8c92b68a07103d63af3dc86903b806ba655cf0ef7aa1d0a6d651c9b2b529ccd2",
   "novidades": [
-    "A webcam que trava com a placa de captura volta sozinha",
-    "A placa de captura usa menos a conexão USB",
-    "Controle pelo celular com prévia do vídeo"
+    "Som do jogo e da sua voz em faixas separadas, para editar",
+    "Botão Separar sons, em Vídeos",
+    "A webcam que trava com a placa de captura volta sozinha"
   ]
 }

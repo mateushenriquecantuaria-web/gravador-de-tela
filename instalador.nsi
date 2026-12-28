@@ -11,7 +11,7 @@ Name "Gravador de Tela"
 !else
   OutFile "saida\Instalar-Gravador-de-Tela.exe"
 !endif
-!define VERSAO "2.7.2"
+!define VERSAO "2.8.0"
 VIProductVersion "${VERSAO}.0"
 VIAddVersionKey /LANG=1046 "ProductName" "Gravador de Tela"
 VIAddVersionKey /LANG=1046 "FileDescription" "Instalador do Gravador de Tela"

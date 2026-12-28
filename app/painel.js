@@ -87,7 +87,9 @@ async function listarVideos() {
     const quando = new Date(v.data).toLocaleString('pt-BR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
     nome.append(criar('b', quando), criar('span', v.nome));
     acoes.append(botao('Assistir', () => pc.abrirVideo(v.nome)), ...(/_youtube\.mp4$/.test(v.nome) ? [] : [botao('Para o YouTube', async () => { const e = await pc.prepararYoutube(v.nome); if (e) toast(e, 'amarelo'); })]), botao('Na pasta', () => pc.mostrarVideo(v.nome)), botao('Apagar', async () => { if (await pc.apagarVideo(v.nome).catch(() => false)) d.remove(); }));
-    const preencher = i => { if (!i) return; dur.textContent = i.duracao ? relogio(i.duracao) : ''; const f = criar('img'); f.alt = ''; f.src = '/miniatura/' + i.id + '.jpg'; f.onerror = () => f.replaceWith(criar('div', '', 'vazia')); d.firstChild.replaceWith(f); };
+    const preencher = i => { if (!i) return;
+      if (i.faixas > 2 && !d.separa) { d.separa = botao('Separar sons', async () => { d.separa.disabled = true; try { const f = await pc.separarSons(v.nome); toast('Sons separados, ao lado do vídeo', 'verde'); d.separa.textContent = 'Sons separados'; } catch (e) { d.separa.disabled = false; toast('Não consegui separar os sons deste vídeo', 'vermelho'); } }); acoes.firstChild.after(d.separa); }
+       dur.textContent = i.duracao ? relogio(i.duracao) : ''; const f = criar('img'); f.alt = ''; f.src = '/miniatura/' + i.id + '.jpg'; f.onerror = () => f.replaceWith(criar('div', '', 'vazia')); d.firstChild.replaceWith(f); };
     d.append(foto, nome, dur, criar('span', tamanhoDe(v.tamanho)), acoes); if (v.duracao !== undefined) preencher(v); return { d, v, preencher };
   });
   $('listaVideos').replaceChildren(...linhas.map(x => x.d));
@@ -109,7 +111,7 @@ pc.ouvir('fila', f => {
 });
 
 /* ---------- gravação direta ---------- */
-const querDireto = () => $('direto').checked && $('usaTela').checked && !eAparelho($('fonte').value) && $('fonte').value !== 'jogo' && !temExtras(); // a gravação direta só sabe juntar uma câmera
+const querDireto = () => $('direto').checked && !(mic && $('separarSons').checked) && $('usaTela').checked && !eAparelho($('fonte').value) && $('fonte').value !== 'jogo' && !temExtras(); // a gravação direta só sabe juntar uma câmera
 const situacaoCam = () => ({ ligada: modo !== 'desligada', canto: $('canto').value, tamanho: +$('tamanho').value, redonda: $('redonda').checked });
 // Devolve true se começou. Se não der, o programa grava do jeito compatível.
 async function gravarDireto(plano, nome) {

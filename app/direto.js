@@ -143,7 +143,7 @@ async function medirArquivo(arq) { // tamanho e duração, lidos da saída do FF
   const p = spawn(exe(), ['-hide_banner', '-i', arq], { windowsHide: true }); let t = ''; p.stderr.on('data', d => { t += d; });
   await new Promise(ok => { p.on('close', ok); p.on('error', ok); });
   const d = /Duration: (\d+):(\d+):([\d.]+)/.exec(t), s = /Video:.*?, (\d{2,5})x(\d{2,5})/.exec(t);
-  return { duracao: d ? d[1] * 3600 + d[2] * 60 + +d[3] : 0, l: s ? +s[1] : 0, a: s ? +s[2] : 0 };
+  return { faixas: (t.match(/Stream #.*Audio:/g) || []).length, duracao: d ? d[1] * 3600 + d[2] * 60 + +d[3] : 0, l: s ? +s[1] : 0, a: s ? +s[2] : 0 };
 }
 function argsJuntar(seg, camera, motor, saida, info, codificador) {
   const desvio = (seg.inicioSom - seg.inicio) / 1000, dur = info.duracao, cor = seg.cor || { faixa: 'tv', matriz: 'bt709' };

@@ -20,6 +20,7 @@ O instalador baixa cerca de 280 MB de componentes. Se aparecer "O Windows proteg
 - **Quantas plataformas de live você quiser:** cada uma com nome, servidor e chave próprios.
 - **Até 3 câmeras ao mesmo tempo:** as extras entram sem fundo, cada uma com canto e tamanho próprios.
 - **Controle pelo celular, com prévia do vídeo:** um QR code abre no celular uma página para gravar, parar, pausar, entrar ao vivo e mexer em som, câmera e imagem. Funciona só na rede de casa e exige a chave do código (`app/controle.js`). O desenho do QR code usa [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator), licença MIT.
+- **Jogo e voz em faixas separadas**, para editar depois. O vídeo sai com três faixas de som (tudo junto, jogo e voz), e **Separar sons** cria um arquivo para cada uma. Ligue em Ajustes, Som.
 - **Vigia do som do PC:** religa se ele cair ou se o aparelho mudar, avisa quando falta e confere o arquivo no final.
 - **Atualização pelo programa:** avisa quando há versão nova, baixa deste repositório, confere e troca. Se a nova não abrir, volta para a anterior.
 - **Para o YouTube:** cria uma cópia em 1440p do vídeo gravado, sem mexer no original.

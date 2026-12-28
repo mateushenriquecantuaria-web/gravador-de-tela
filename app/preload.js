@@ -3,7 +3,7 @@ const chamar = nome => (...a) => ipcRenderer.invoke(nome, ...a);
 contextBridge.exposeInMainWorld('pc', {
   inicio: chamar('inicio'), fontes: chamar('fontes'), usarFonte: chamar('usar-fonte'), abrirJanela: chamar('abrir-janela'),
   escolherFundo: chamar('escolher-fundo'), escolherPasta: chamar('escolher-pasta'), abrirPasta: chamar('abrir-pasta'),
-  criarArquivo: chamar('criar-arquivo'), escrever: chamar('escrever'), fecharArquivo: chamar('fechar-arquivo'),
+  criarArquivo: chamar('criar-arquivo'), escrever: chamar('escrever'), escreverSom: chamar('escrever-som'), separarSons: chamar('separar-sons'), fecharArquivo: chamar('fechar-arquivo'),
   espacoLivre: chamar('espaco-livre'), estado: chamar('estado'), fechar: chamar('fechar'),
   plataformas: chamar('plataformas'), salvarPlataforma: chamar('salvar-plataforma'), paginaDaChave: chamar('pagina-da-chave'), criarPlataforma: chamar('criar-plataforma'), removerPlataforma: chamar('remover-plataforma'),
   vivoComecar: chamar('vivo-comecar'), vivoDados: chamar('vivo-dados'), vivoParar: chamar('vivo-parar'),

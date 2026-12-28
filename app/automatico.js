@@ -231,9 +231,10 @@ exports.preparar = ({ janela, config, salvar, pastaVideos }) => {
       const i = id(path.basename(arq), await fs.promises.stat(arq)); if (info[i]) return { id: i, ...info[i] };
       fs.mkdirSync(minis, { recursive: true }); const m = await direto.medirArquivo(arq);
       const p = new direto.Processo(['-v', 'error', '-ss', String(Math.min(3, m.duracao / 3)), '-i', arq, '-frames:v', '1', '-vf', 'scale=320:-2', '-q:v', '4', '-y', path.join(minis, i + '.jpg')]); await p.fim;
-      info[i] = { duracao: m.duracao, altura: m.a }; fs.writeFileSync(arqInfo, JSON.stringify(info)); return { id: i, ...info[i] };
+      info[i] = { duracao: m.duracao, altura: m.a, faixas: m.faixas }; fs.writeFileSync(arqInfo, JSON.stringify(info)); return { id: i, ...info[i] };
     } catch { return null; }
   });
+  ipc('separar-sons', async n => { const f = await require('./faixasom.js').separar(dentro(n)); shell.showItemInFolder(f[0]); return f.map(x => path.basename(x)); });
   ipc('abrir-video', n => shell.openPath(dentro(n)));
   ipc('mostrar-video', n => shell.showItemInFolder(dentro(n)));
   ipc('apagar-video', async n => {

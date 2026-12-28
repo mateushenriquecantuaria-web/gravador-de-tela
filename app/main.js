@@ -60,7 +60,7 @@ function iniciar() {
   janela.loadURL('app://gravador/index.html');
   janela.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   janela.webContents.on('will-navigate', e => e.preventDefault());
-  janela.webContents.on('render-process-gone', () => { aovivo.pararTudo(); auto.interromper(); if (arquivo) arquivo.fluxo.end(); arquivo = null; gravando = false; jogo.gravando(false); janela.reload(); });
+  janela.webContents.on('render-process-gone', () => { aovivo.pararTudo(); auto.interromper(); if (arquivo) for (const x of [arquivo, ...Object.values(arquivo.sons)]) x.fluxo.end(); arquivo = null; gravando = false; jogo.gravando(false); janela.reload(); });
   janela.on('minimize', () => janela.webContents.send('previa', false));
   for (const e of ['restore', 'show']) janela.on(e, () => janela.webContents.send('previa', true));
   janela.on('close', e => {
@@ -123,27 +123,37 @@ ipcMain.handle('espaco-livre', async () => {
   let p = pastaVideos(); while (!fs.existsSync(p) && path.dirname(p) !== p) p = path.dirname(p);
   try { const s = await fs.promises.statfs(p); return s.bavail * s.bsize; } catch { return null; }
 });
-ipcMain.handle('criar-arquivo', async (_, nome, fps, som) => {
+ipcMain.handle('criar-arquivo', async (_, nome, fps, som, separar) => {
   fs.mkdirSync(pastaVideos(), { recursive: true });
   const caminho = path.join(pastaVideos(), path.basename(nome));
   const fluxo = fs.createWriteStream(caminho, { flags: 'wx' });
   await new Promise((ok, falha) => { fluxo.once('open', ok); fluxo.once('error', falha); });
   fluxo.on('error', () => {}); // o erro chega pelo retorno de cada escrita
-  arquivo = { fluxo, caminho, ritmo: new Ritmo(fps === 60 ? 60 : 30), inicio: new faixaSom.Inicio(som) };
+  arquivo = { fluxo, caminho, ritmo: new Ritmo(fps === 60 ? 60 : 30), inicio: new faixaSom.Inicio(som), sons: {} };
+  if (separar) for (const q of ['jogo', 'voz']) { const c = caminho.replace(/\.mp4$/, '') + `.${q}.parte`, f = fs.createWriteStream(c); f.on('error', () => {}); arquivo.sons[q] = { fluxo: f, caminho: c, ritmo: new Ritmo(30) }; }
   return caminho;
 });
 ipcMain.handle('escrever', (_, dados) => new Promise((ok, falha) => {
   if (!arquivo) return falha(new Error('o arquivo não está aberto.'));
   arquivo.fluxo.write(arquivo.ritmo.processar(arquivo.inicio.processar(Buffer.from(dados))), e => e ? falha(e) : ok());
 }));
-ipcMain.handle('fechar-arquivo', async (_, apagar, som) => {
+ipcMain.handle('escrever-som', (_, qual, dados) => new Promise((ok, falha) => {
+  const s = arquivo && Object.hasOwn(arquivo.sons, qual) && arquivo.sons[qual]; if (!s) return ok();
+  s.fluxo.write(s.ritmo.processar(Buffer.from(dados)), e => e ? falha(e) : ok());
+}));
+ipcMain.handle('fechar-arquivo', async (_, apagar, som, comVoz) => {
   if (!arquivo) return null;
-  const { fluxo, caminho, ritmo } = arquivo; arquivo = null;
+  const { fluxo, caminho, ritmo, sons } = arquivo; arquivo = null; const partes = Object.values(sons);
+  for (const s of partes) await new Promise(ok => { s.fluxo.once('close', ok); s.fluxo.end(s.ritmo.resto()); if (s.fluxo.destroyed) ok(); });
+  if (apagar || !som || !comVoz) for (const s of partes.splice(0)) fs.rmSync(s.caminho, { force: true });
   await new Promise(ok => { fluxo.once('close', ok); fluxo.end(ritmo.resto()); if (fluxo.destroyed) ok(); });
   if (apagar) { fs.rmSync(caminho, { force: true }); return null; } // só o arquivo vazio que acabou de ser criado
   if (!som) return null;
   await faixaSom.consertar(caminho, som).catch(() => false); const tem = await faixaSom.temSom(caminho).catch(() => null);
-  await faixaSom.organizar(caminho).catch(() => {}); return tem;
+  const pronto = partes.length > 0 && await faixaSom.organizar(caminho, partes.map(s => s.caminho)).catch(() => false);
+  if (!pronto) await faixaSom.organizar(caminho).catch(() => {});
+  for (const s of partes) if (pronto) fs.rmSync(s.caminho, { force: true }); else faixaSom.salvarParte(s.caminho); // sem espaço para juntar: ficam ao lado do vídeo
+  return tem;
 });
 ipcMain.handle('estado', (_, on, minimizar) => {
   gravando = on; jogo.gravando(on);

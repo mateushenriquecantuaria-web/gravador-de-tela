@@ -13,7 +13,7 @@ const explicar = e => ({
 }[e.name] || (/ENOSPC/.test(e.message) ? 'O disco está cheio.' : 'Erro: ' + e.message));
 
 /* ---------- ajustes que ficam salvos ---------- */
-const SALVOS = ['automatico', 'direto', 'economia', 'usaTela', 'usaMic', 'altura', 'fps', 'qualidade', 'usaSom', 'minimizar', 'ruido', 'canto', 'tamanho', 'redonda', 'espelhar', 'recorte', 'fundo', 'desfoque', 'corFundo', 'corPano', 'tolerancia', 'suavidade', 'volPc', 'volMic', 'abaixarJogo', 'formato', 'cortar', 'vivoGravar', 'linkChat', 'ladoChat', 'fundoChat', 'estiloChat', 'chatNoVideo', 'usaControle', 'avisosTela', 'ouvirPlaca'];
+const SALVOS = ['automatico', 'direto', 'economia', 'usaTela', 'usaMic', 'altura', 'fps', 'qualidade', 'usaSom', 'minimizar', 'ruido', 'canto', 'tamanho', 'redonda', 'espelhar', 'recorte', 'fundo', 'desfoque', 'corFundo', 'corPano', 'tolerancia', 'suavidade', 'volPc', 'volMic', 'abaixarJogo', 'separarSons', 'formato', 'cortar', 'vivoGravar', 'linkChat', 'ladoChat', 'fundoChat', 'estiloChat', 'chatNoVideo', 'usaControle', 'avisosTela', 'ouvirPlaca'];
 const valor = el => el.type === 'checkbox' ? el.checked : el.value;
 try {
   const s = JSON.parse(localStorage.ajustes || '{}');
@@ -196,7 +196,7 @@ async function abrirMic(id) {
     try {
       const r = $('ruido').checked;
       mic = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: id ? { ideal: id } : undefined, noiseSuppression: r, echoCancellation: r, autoGainControl: r } });
-      await audio(); fonteMic = ctx.createMediaStreamSource(mic); fonteMic.connect(ganhoMic);
+      await audio(); fonteMic = ctx.createMediaStreamSource(mic); fonteMic.connect(ganhoMic); usouMic = true;
       await listar('audioinput', $('listaMic'), mic); localStorage.microfone = $('listaMic').value; aviso('');
     } catch (e) { $('usaMic').checked = false; aviso(explicar(e)); }
     $('opcoes').disabled = !!gravador; $('gravar').disabled = false;
@@ -294,6 +294,20 @@ function juntar(faixaTela, faixaCam, extra = {}) {
   limpar.push(() => { w.terminate(); saida.stop(); juntador = null; }); ligarExtras(w);
   return saida;
 }
+// Faixas separadas: o jogo e a voz são gravados também sozinhos, sem o ajuste automático de volume, e entram no mesmo vídeo no fim.
+let atrasosSeparados = [], usouMic = false;
+const SEPARADO = .005; // a mistura olha 5 ms à frente
+function gravarSeparados(som, atraso) {
+  return [['jogo', ganhoPc], ['voz', ganhoMic]].map(([qual, de]) => {
+    const a = ctx.createDelay(1), destino = ctx.createMediaStreamDestination(); destino.channelCount = 2; a.delayTime.value = atraso + SEPARADO; de.connect(a).connect(destino); atrasosSeparados.push(a);
+    const nada = ctx.createConstantSource(); nada.offset.value = 0; nada.connect(destino); nada.start();
+    const r = new MediaRecorder(destino.stream, { mimeType: `audio/mp4;codecs=${som === 'aac' ? 'mp4a.40.2' : 'opus'}`, audioBitsPerSecond: 160000 }); let fila = Promise.resolve();
+    r.ondataavailable = e => { if (e.data.size) fila = fila.then(async () => pc.escreverSom(qual, await e.data.arrayBuffer())).catch(() => {}); }; // falha aqui não derruba o vídeo
+    const fim = new Promise(ok => { r.onstop = r.onerror = ok; });
+    limpar.push(() => { if (r.state !== 'inactive') r.stop(); de.disconnect(a); nada.stop(); atrasosSeparados = atrasosSeparados.filter(x => x !== a); });
+    return { comecar: () => r.start(1000), pausar: v => { if (r.state !== 'inactive') v ? r.pause() : r.resume(); }, parar: async () => { if (r.state !== 'inactive') { r.stop(); await fim; } await fila; } };
+  });
+}
 function formato(comAudio) {
   const a = (v, som) => v + (comAudio ? ',' + som : '');
   return ['video/mp4;codecs=' + a('avc1.640034', 'mp4a.40.2'), 'video/mp4;codecs=' + a('avc1.640034', 'opus'), 'video/webm;codecs=' + a('vp8', 'opus'), 'video/webm'].find(t => MediaRecorder.isTypeSupported(t));
@@ -366,7 +380,8 @@ async function gravar(aoVivo = false, peloAtalho = false) {
       videoBitsPerSecond: aoVivo ? taxaVivo(altura, fps) : taxa(),
       ...(aoVivo ? { videoKeyFrameIntervalDuration: 2000 } : {}) });
     if (aoVivo) { $('estados').replaceChildren(); await pc.vivoComecar(ids, somNoArquivo); }
-    const caminho = salvar ? await pc.criarArquivo(nome, fps, somNoArquivo) : ''; criou = salvar;
+    const separa = salvar && !!somNoArquivo && $('separarSons').checked, caminho = salvar ? await pc.criarArquivo(nome, fps, somNoArquivo, separa) : ''; criou = salvar;
+    let separados = []; if (separa) try { separados = gravarSeparados(somNoArquivo, usaTela ? atrasoDa(atual) / 1000 : 0); } catch (e) { console.warn('faixas:', e); } usouMic = !!mic;
     let fila = Promise.resolve(), erro = null, bytes = 0;
     r.ondataavailable = e => {
       if (!e.data.size) return;
@@ -377,10 +392,11 @@ async function gravar(aoVivo = false, peloAtalho = false) {
     };
     r.onerror = e => { erro = erro || e.error || new Error('a gravação foi interrompida.'); };
     r.onstop = async () => {
+      const prontos = Promise.all(separados.map(s => s.parar()));
       const medida = usaTela ? await medir() : null, semVoz = mic && !ficouMudo && picoMic < .003;
       const v = vigia; gravador = null;
       const canaisFim = somAtual; encerrar(); somAtual = canaisFim; $('estado').textContent = 'Salvando...'; $('gravar').disabled = $('pausar').disabled = true;
-      await fila; if (aoVivo) await pc.vivoParar(); const conferido = salvar ? await pc.fecharArquivo(!gravouAlgo, somNoArquivo).catch(x => { erro = erro || x; }) : null;
+      await fila; if (aoVivo) await pc.vivoParar(); const conferido = salvar ? await prontos.then(() => pc.fecharArquivo(!gravouAlgo, somNoArquivo, usouMic)).catch(x => { erro = erro || x; }) : null;
       const doSom = vigia === v ? resumoSom(conferido) : []; somAtual = null;
       vivo = false; tela(false); await pc.estado(false); mostrarEspaco();
       const nomeado = aoVivo ? 'A live' : 'A gravação', onde = salvar ? ` O que foi gravado até ali está em ${caminho}` : '';
@@ -394,7 +410,7 @@ async function gravar(aoVivo = false, peloAtalho = false) {
       toast(erro ? 'A gravação parou com problema' : aoVivo ? 'Live encerrada' : gravouAlgo ? 'Vídeo salvo' : 'O jogo não apareceu: nada foi gravado', erro ? 'vermelho' : gravouAlgo ? 'verde' : 'amarelo');
       if (fecharDepois) pc.fechar();
     };
-    r.start(1000); if (daTela) pc.antigoComecar({ fps, altura });
+    r.start(1000); for (const s of separados) s.comecar(); r.separados = separados; if (daTela) pc.antigoComecar({ fps, altura });
     gravador = r; vivo = aoVivo; espera = pausaManual = foraDoAr = false; gravouAlgo = aoVivo || !foraDoJogo(); picoMic = 0; ficouMudo = micMudo; silenciarPc(false); acumulado = 0; inicio = performance.now();
     tela(true); aviso((extra || (aoVivo ? `Para encerrar a live, aperte ${tecla('gravar')}.` : `Gravando. Para parar, aperte ${tecla('gravar')}.`)).trim());
     $('tempo').textContent = '00:00:00'; situacao();
@@ -428,8 +444,8 @@ function pausar() {
 function acertarPausa() {
   if (!gravador || gravador.state === 'inactive') return;
   const quer = pausaManual || foraDoAr;
-  if (quer && gravador.state === 'recording') { gravador.pause(); acumulado += performance.now() - inicio; }
-  else if (!quer && gravador.state === 'paused') { gravador.resume(); inicio = performance.now(); gravouAlgo = true; }
+  if (quer && gravador.state === 'recording') { gravador.pause(); gravador.separados?.forEach(s => s.pausar(true)); acumulado += performance.now() - inicio; }
+  else if (!quer && gravador.state === 'paused') { gravador.resume(); gravador.separados?.forEach(s => s.pausar(false)); inicio = performance.now(); gravouAlgo = true; }
   $('pausar').firstChild.textContent = pausaManual ? 'Continuar' : 'Pausar'; $('estado').textContent = pausaManual ? 'Pausado' : foraDoAr ? 'Esperando o jogo' : 'Gravando';
 }
 $('economia').onchange = () => {
