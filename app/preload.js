@@ -5,7 +5,7 @@ contextBridge.exposeInMainWorld('pc', {
   escolherFundo: chamar('escolher-fundo'), escolherPasta: chamar('escolher-pasta'), abrirPasta: chamar('abrir-pasta'),
   criarArquivo: chamar('criar-arquivo'), escrever: chamar('escrever'), fecharArquivo: chamar('fechar-arquivo'),
   espacoLivre: chamar('espaco-livre'), estado: chamar('estado'), fechar: chamar('fechar'),
-  plataformas: chamar('plataformas'), salvarPlataforma: chamar('salvar-plataforma'), paginaDaChave: chamar('pagina-da-chave'),
+  plataformas: chamar('plataformas'), salvarPlataforma: chamar('salvar-plataforma'), paginaDaChave: chamar('pagina-da-chave'), criarPlataforma: chamar('criar-plataforma'), removerPlataforma: chamar('remover-plataforma'),
   vivoComecar: chamar('vivo-comecar'), vivoDados: chamar('vivo-dados'), vivoParar: chamar('vivo-parar'),
   atalhos: chamar('atalhos'), soltarAtalhos: chamar('soltar-atalhos'), mudarAtalho: chamar('mudar-atalho'), atalhosPadrao: chamar('atalhos-padrao'),
   avisar: chamar('avisar'), chat: chamar('chat'), foto: chamar('foto'),

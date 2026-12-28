@@ -285,6 +285,7 @@ const medir = () => !juntador ? null : Promise.race([new Promise(ok => {
 }), new Promise(ok => setTimeout(ok, 500, null))]);
 
 // Dados por segundo da gravação. A live tem a própria taxa, por causa da internet.
+const taxaVivo = (altura, fps) => Math.round(altura / 720 * 3e6 * (fps === 60 ? 4 / 3 : 1));
 const taxa = () => ({ 720: 5e6, 900: 7e6, 1080: 9e6, 1440: 16e6 })[$('altura').value] * { normal: 1, alta: 2, maxima: 3.5 }[$('qualidade').value] * ($('fps').value === '60' ? 1.5 : 1);
 async function mostrarEspaco() {
   const hora = (taxa() + 160000) / 8 * 3600, livre = await pc.espacoLivre().catch(() => null), h = livre / hora;
@@ -341,7 +342,7 @@ async function gravar(aoVivo = false, peloAtalho = false) {
     const somNoArquivo = faixas.length > 1 && mimeType.includes('mp4') ? mimeType.includes('mp4a') ? 'aac' : 'opus' : null;
     if (aoVivo && !mimeType.includes('mp4')) throw new Error('este PC não consegue comprimir o vídeo no formato das lives (H.264).');
     const r = new MediaRecorder(new MediaStream(faixas), { mimeType, audioBitsPerSecond: 160000,
-      videoBitsPerSecond: aoVivo ? Math.round(altura / 720 * 3e6 * (fps === 60 ? 4 / 3 : 1)) : taxa(),
+      videoBitsPerSecond: aoVivo ? taxaVivo(altura, fps) : taxa(),
       ...(aoVivo ? { videoKeyFrameIntervalDuration: 2000 } : {}) });
     if (aoVivo) { $('estados').replaceChildren(); await pc.vivoComecar(ids, somNoArquivo); }
     const caminho = salvar ? await pc.criarArquivo(nome, fps, somNoArquivo) : ''; criou = salvar;
@@ -380,7 +381,7 @@ async function gravar(aoVivo = false, peloAtalho = false) {
   } catch (e) {
     encerrar(); if (aoVivo) await pc.vivoParar(); if (criou) await pc.fecharArquivo(true); vivo = false; tela(false);
     const m = /(CHAVE|SERVIDOR):(\w+)/.exec(e.message);
-    aviso(m ? `Falta ${m[1] === 'CHAVE' ? 'a chave' : 'o servidor'} de ${NOMES[m[2]]}. Preencha em Ajustes, Ao vivo.` : explicar(e));
+    aviso(m ? `Falta ${m[1] === 'CHAVE' ? 'a chave' : 'o servidor'} de ${nomeDe(m[2])}. Preencha em Ajustes, Ao vivo.` : explicar(e));
     toast('Não consegui começar. Veja o gravador.', 'vermelho');
   }
   iniciando = false;
@@ -421,43 +422,67 @@ $('vivo').onclick = () => gravar(true);
 /* ---------- plataformas da live ---------- */
 const NOMES = { youtube: 'YouTube', twitch: 'Twitch', facebook: 'Facebook', instagram: 'Instagram', outra: 'Outra (TikTok, Kick...)' };
 const marcadas = () => Object.keys(NOMES).filter(id => $('p_' + id).checked);
+const criada = id => id.startsWith('mais_'), nomeDe = id => criada(id) ? NOMES[id] : NOMES[id].split(' ')[0];
+function guardarMarcadas() { localStorage.plataformas = JSON.stringify(marcadas()); contarPlataformas(); }
+// Cada plataforma recebe uma cópia do vídeo, então a internet de envio é multiplicada.
+function contarPlataformas() {
+  const n = marcadas().length;
+  $('envioVivo').textContent = n < 2 ? '' : `${n} plataformas marcadas: cada uma recebe uma cópia do vídeo. Reserve uns ${Math.ceil(n * (taxaVivo(Math.min(1080, +$('altura').value), +$('fps').value) + 128e3) / 1e6 * 1.3)} Mbps de internet de envio.`;
+}
+function montarPlataforma(id, info, ligada) {
+  const minha = criada(id), d = document.createElement('div'); d.className = 'plataforma';
+  if (minha) NOMES[id] = info.nome || 'Plataforma ' + id.slice(5);
+  d.innerHTML = `<label class="liga"><input type="checkbox" id="p_${id}"> <span></span></label><div>
+      ${minha ? '<label class="campo">Nome <input class="nome" maxlength="40" spellcheck="false"></label>' : ''}
+      <label class="campo">Servidor <input type="text" spellcheck="false" placeholder="rtmps://..."></label>
+      <label class="campo">Chave de transmissão <input type="password" autocomplete="off"></label>
+      ${minha ? '<button class="simples" style="margin-top:10px">Remover</button>' : id === 'outra' ? '' : '<button style="margin-top:8px">Abrir a página da chave</button>'}</div>`;
+  const caixa = d.querySelector('[type=checkbox]'), corpo = d.lastElementChild, url = d.querySelector('[type=text]'), chave = d.querySelector('[type=password]'), botao = d.querySelector('button'), nome = d.querySelector('.nome');
+  const dica = t => { chave.placeholder = t ? 'Chave salva' : 'Cole a chave aqui'; };
+  d.querySelector('span').textContent = NOMES[id];
+  caixa.checked = ligada; corpo.hidden = !ligada; url.value = info.url; dica(info.temChave);
+  caixa.onchange = () => {
+    corpo.hidden = !caixa.checked; guardarMarcadas();
+    if (id === 'instagram' && caixa.checked) { $('formato').value = 'pe'; $('formato').onchange(); }
+  };
+  url.onchange = () => pc.salvarPlataforma(id, { url: url.value });
+  chave.onchange = async () => {
+    if (!chave.value.trim()) return;
+    try { dica(await pc.salvarPlataforma(id, { chave: chave.value })); chave.value = ''; } catch { aviso('Não consegui salvar a chave.'); }
+  };
+  if (minha) {
+    nome.value = NOMES[id];
+    nome.onchange = () => { NOMES[id] = nome.value.trim() || 'Plataforma ' + id.slice(5); d.querySelector('span').textContent = NOMES[id]; pc.salvarPlataforma(id, { nome: NOMES[id] }); };
+    botao.onclick = async () => { // apaga a chave junto, então pede dois cliques
+      if (!botao.dataset.certeza) { botao.dataset.certeza = 1; botao.textContent = 'Clique de novo para remover'; setTimeout(() => { delete botao.dataset.certeza; botao.textContent = 'Remover'; }, 4000); return; }
+      if (await pc.removerPlataforma(id)) { d.remove(); delete NOMES[id]; guardarMarcadas(); }
+    };
+  } else if (botao) botao.onclick = () => pc.paginaDaChave(id);
+  $('plataformas').append(d); return nome;
+}
 async function montarPlataformas() {
   const info = await pc.plataformas(); let ligadas = [];
   try { ligadas = JSON.parse(localStorage.plataformas || '[]'); } catch {}
-  for (const [id, nome] of Object.entries(NOMES)) {
-    const d = document.createElement('div'); d.className = 'plataforma';
-    d.innerHTML = `<label class="liga"><input type="checkbox" id="p_${id}"> ${nome}</label><div>
-      <label class="campo">Servidor <input type="text" spellcheck="false" placeholder="rtmps://..."></label>
-      <label class="campo">Chave de transmissão <input type="password" autocomplete="off"></label>
-      ${id === 'outra' ? '' : '<button style="margin-top:8px">Abrir a página da chave</button>'}</div>`;
-    const caixa = d.querySelector('[type=checkbox]'), corpo = d.lastElementChild, url = d.querySelector('[type=text]'), chave = d.querySelector('[type=password]');
-    const dica = t => { chave.placeholder = t ? 'Chave salva' : 'Cole a chave aqui'; };
-    caixa.checked = ligadas.includes(id); corpo.hidden = !caixa.checked; url.value = info[id].url; dica(info[id].temChave);
-    caixa.onchange = () => {
-      corpo.hidden = !caixa.checked; localStorage.plataformas = JSON.stringify(marcadas());
-      if (id === 'instagram' && caixa.checked) { $('formato').value = 'pe'; $('formato').onchange(); }
-    };
-    url.onchange = () => pc.salvarPlataforma(id, { url: url.value });
-    chave.onchange = async () => {
-      if (!chave.value.trim()) return;
-      try { dica(await pc.salvarPlataforma(id, { chave: chave.value })); chave.value = ''; } catch { aviso('Não consegui salvar a chave.'); }
-    };
-    if (id !== 'outra') d.querySelector('button').onclick = () => pc.paginaDaChave(id);
-    $('plataformas').append(d);
-  }
+  for (const id of Object.keys(info)) montarPlataforma(id, info[id], ligadas.includes(id));
+  $('novaPlataforma').onclick = async () => {
+    const tipo = $('tipoPlataforma').value, base = tipo ? NOMES[tipo] : '', id = await pc.criarPlataforma(tipo), n = Object.values(NOMES).filter(x => base && x.startsWith(base)).length + 1;
+    const novo = { ...(await pc.plataformas())[id], nome: base ? `${base} ${n}` : 'Plataforma ' + id.slice(5) };
+    await pc.salvarPlataforma(id, { nome: novo.nome }); const campo = montarPlataforma(id, novo, true); guardarMarcadas(); campo.focus(); campo.select();
+  };
+  for (const id of ['altura', 'fps', 'formato']) $(id).addEventListener('change', contarPlataformas); contarPlataformas();
 }
 $('formato').onchange = () => { $('opCortar').hidden = $('formato').value !== 'pe'; };
 pc.aoVivo(m => {
   let d = document.getElementById('e_' + m.id);
   if (!d) { d = document.createElement('div'); d.id = 'e_' + m.id; d.append(document.createElement('i'), document.createElement('span')); $('estados').append(d); }
-  d.className = m.estado; d.lastChild.textContent = NOMES[m.id].split(' ')[0] + ': ' + m.texto;
+  d.className = m.estado; d.lastChild.textContent = (NOMES[m.id] ? nomeDe(m.id) : 'Plataforma') + ': ' + m.texto;
 });
 const amostras = new Float32Array(1024); let vezMedida = 0;
 setInterval(() => {
   if (gravador) {
     const s = Math.floor((acumulado + (gravador.state === 'recording' ? performance.now() - inicio : 0)) / 1000);
     const t = [s / 3600, s / 60 % 60, s % 60].map(n => String(Math.floor(n)).padStart(2, '0')).join(':');
-    $('tempo').textContent = t; document.title = (vivo ? 'Ao vivo ' : gravador.state === 'paused' ? 'Pausado ' : 'Gravando ') + t;
+    if ($('tempo').textContent !== t || gravador.state !== 'recording') $('tempo').textContent = t, document.title = (vivo ? 'Ao vivo ' : gravador.state === 'paused' ? 'Pausado ' : 'Gravando ') + t;
   }
   let pico = 0;
   if (mic) { analisador.getFloatTimeDomainData(amostras); for (const v of amostras) pico = Math.max(pico, Math.abs(v)); }

@@ -159,6 +159,11 @@
     <h2>Ao vivo</h2>
     <small>Marque onde a live vai aparecer e cole a chave de cada uma. A chave fica só neste PC.</small>
     <div id="plataformas" style="margin-top:14px"></div>
+    <div class="dupla" style="max-width:520px;align-items:end">
+      <label class="campo">Adicionar outra <select id="tipoPlataforma"><option value="">Outro site (TikTok, Kick...)</option><option value="youtube">Mais um YouTube</option><option value="twitch">Mais uma Twitch</option><option value="facebook">Mais um Facebook</option><option value="instagram">Mais um Instagram</option></select></label>
+      <button class="simples" id="novaPlataforma">Adicionar plataforma</button>
+    </div>
+    <small id="envioVivo" role="status"></small>
     <label class="campo">Formato da live <select id="formato"><option value="deitado">Deitado, 16:9 (YouTube, Twitch, Facebook)</option><option value="pe">Em pé, 9:16 (Instagram, TikTok, Shorts)</option></select></label>
     <label class="liga" id="opCortar"><input type="checkbox" id="cortar" checked> Cortar os lados da tela para preencher</label>
     <label class="liga"><input type="checkbox" id="vivoGravar" checked> Salvar a live no PC também</label>

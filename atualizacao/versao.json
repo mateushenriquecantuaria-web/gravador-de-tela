@@ -1,12 +1,12 @@
 {
-  "versao": "2.5.0",
+  "versao": "2.6.0",
   "motor": "45.8.2",
-  "arquivo": "app-2.5.0.asar.gz",
-  "tamanho": 4873481,
-  "sha256": "0b65d2311bfc0536e30d7574ea69518ef26ee8b6afe68373b5f6e8ce79091c40",
+  "arquivo": "app-2.6.0.asar.gz",
+  "tamanho": 4875909,
+  "sha256": "635efd0c917e95e61dba22d8e587564a3c100467edbb853833d2502d59e9b7a6",
   "novidades": [
-    "Até 3 câmeras ao mesmo tempo, cada uma com lugar e tamanho",
-    "Fundo desfocado feito fora do vídeo integrado, para sobrar força para o jogo",
-    "O fundo desfocado não vira mais cor lisa"
+    "Câmera com fundo quase não usa mais o vídeo integrado no modo leve",
+    "Adicione quantas plataformas de live quiser",
+    "Mostra quanta internet de envio as plataformas marcadas pedem"
   ]
 }

@@ -18,7 +18,10 @@ const ler = () => { if (!dados) try { dados = JSON.parse(fs.readFileSync(arq(), 
 const chaveDe = id => { try { const c = ler()[id]?.chave; return c ? safeStorage.decryptString(Buffer.from(c, 'base64')) : ''; } catch { return ''; } };
 // Chave copiada de uma página pode vir com espaço, aspas ou caractere invisível, que a plataforma recusa.
 const limpar = t => t.replace(/[^\x21-\x7e]|["'`<>]/g, '');
-const urlDe = id => ler()[id]?.url || PADRAO[id];
+const urlDe = id => ler()[id]?.url || PADRAO[id] || '';
+// Plataformas criadas pela pessoa: mais_1, mais_2... Cada uma guarda nome, servidor e chave.
+const criada = id => /^mais_\d+$/.test(id) && Object.hasOwn(ler(), id);
+const gravar = () => fs.writeFileSync(arq(), JSON.stringify(ler()));
 
 let destinos = [], inicio = null, coletando = [], sobra = Buffer.alloc(0), comeco = null;
 
@@ -83,15 +86,21 @@ async function pararTudo() { const d = destinos; destinos = []; await Promise.al
 exports.pararTudo = pararTudo;
 exports.preparar = enviarParaJanela => {
   avisar = enviarParaJanela;
-  const valido = id => Object.hasOwn(PADRAO, id);
-  ipcMain.handle('plataformas', () => Object.fromEntries(Object.keys(PADRAO).map(id => [id, { url: urlDe(id), temChave: !!chaveDe(id) }])));
-  ipcMain.handle('salvar-plataforma', (_, id, { url, chave }) => {
+  const valido = id => Object.hasOwn(PADRAO, id) || criada(id);
+  ipcMain.handle('plataformas', () => Object.fromEntries([...Object.keys(PADRAO), ...Object.keys(ler()).filter(criada)].map(id => [id, { url: urlDe(id), temChave: !!chaveDe(id), nome: ler()[id]?.nome }])));
+  ipcMain.handle('criar-plataforma', (_, tipo) => {
+    const d = ler(); let n = 1; while (d['mais_' + n]) n++;
+    d['mais_' + n] = { nome: '', url: Object.hasOwn(PADRAO, tipo) ? urlDe(tipo) : '' }; gravar(); return 'mais_' + n;
+  });
+  ipcMain.handle('remover-plataforma', (_, id) => { if (criada(id) && !destinos.some(x => x.id === id)) { delete ler()[id]; gravar(); return true; } });
+  ipcMain.handle('salvar-plataforma', (_, id, { url, chave, nome }) => {
     if (!valido(id)) return;
     if (typeof chave === 'string') chave = limpar(chave);
     const d = ler(); d[id] ??= {};
+    if (typeof nome === 'string' && criada(id)) d[id].nome = nome.trim().slice(0, 40);
     if (typeof url === 'string') d[id].url = limpar(url);
     if (typeof chave === 'string') d[id].chave = chave ? safeStorage.encryptString(chave).toString('base64') : '';
-    fs.writeFileSync(arq(), JSON.stringify(d));
+    gravar();
     return !!chaveDe(id);
   });
   ipcMain.handle('pagina-da-chave', (_, id) => { if (Object.hasOwn(PAGINAS, id)) shell.openExternal(PAGINAS[id]); });
@@ -99,7 +108,7 @@ exports.preparar = enviarParaJanela => {
     await pararTudo(); inicio = null; coletando = []; sobra = Buffer.alloc(0); comeco = new Inicio(som);
     for (const id of ids) {
       if (!valido(id) || !/^rtmps?:\/\/[^\s]+$/i.test(urlDe(id))) throw new Error('SERVIDOR:' + id);
-      if (id !== 'outra' && !chaveDe(id)) throw new Error('CHAVE:' + id);
+      if (id !== 'outra' && !criada(id) && !chaveDe(id)) throw new Error('CHAVE:' + id);
     }
     destinos = ids.map(id => new Destino(id));
   });

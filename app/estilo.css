@@ -22,8 +22,8 @@ nav button[aria-current=true]{color:var(--texto);border-bottom-color:var(--texto
 #jogoAgora b{font-weight:600;overflow:hidden;text-overflow:ellipsis}#jogoAgora span{color:var(--fraco)}
 
 /* ---- botões e campos ---- */
-button,select,input[type=text],input[type=password]{font:inherit;color:var(--texto);background:var(--alto);border:1px solid var(--linha);border-radius:3px;padding:6px 10px;width:100%;min-width:0;text-overflow:ellipsis}
-select,input[type=text],input[type=password]{background:var(--fosso)}
+button,select,input:is([type=text],.nome),input[type=password]{font:inherit;color:var(--texto);background:var(--alto);border:1px solid var(--linha);border-radius:3px;padding:6px 10px;width:100%;min-width:0;text-overflow:ellipsis}
+select,input:is([type=text],.nome),input[type=password]{background:var(--fosso)}
 button{cursor:pointer;overflow:hidden;font-weight:500}button:hover:enabled{background:#313438}button:disabled,select:disabled{opacity:.45;cursor:default}
 button.simples{width:auto}
 input[type=range]{width:100%;height:18px;margin:0;appearance:none;background:none;cursor:pointer}

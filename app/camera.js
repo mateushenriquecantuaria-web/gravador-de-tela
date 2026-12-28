@@ -1,5 +1,6 @@
 // Worker da câmera: recorta a pessoa, troca o fundo e devolve o vídeo pronto.
 // Fica fora da janela para não travar os botões.
+// No modo leve, tudo é feito no processador: o vídeo integrado fica inteiro para o jogo.
 import { FilesetResolver, ImageSegmenter } from './ia/vision_bundle.mjs';
 
 let L = 1280, A = 720, leve = false, par = 0, fixo = false, alivio = 0, vezQuadro = 0, vezFundo = 0;
@@ -7,7 +8,14 @@ const ML = 256, MA = 144;
 const tela = new OffscreenCanvas(L, A);
 const gl = tela.getContext('webgl2', { alpha: false, antialias: false });
 const mini = new OffscreenCanvas(ML, MA), gm = mini.getContext('2d', { willReadFrequently: true });
-const fundo = new OffscreenCanvas(L, A), gf = fundo.getContext('2d', { alpha: false });
+const fundo = new OffscreenCanvas(L, A), gFundo = fundo.getContext('2d', { alpha: false }); let noPcAntes = false;
+// Montagem no processador. As telas pequenas guardam a máscara e o fundo desfocado; o navegador amplia as duas com suavidade.
+const NO_PC = { willReadFrequently: true };
+const junto = new OffscreenCanvas(640, 360), gj = junto.getContext('2d', NO_PC);
+const molde = new OffscreenCanvas(ML, MA), gd = molde.getContext('2d', NO_PC), pontos = new ImageData(ML, MA);
+const nevoa = new OffscreenCanvas(ML, MA), gn = nevoa.getContext('2d', NO_PC), atras = new OffscreenCanvas(640, 360), ga = atras.getContext('2d', NO_PC);
+let fundoAtual = nevoa;
+const noPc = () => leve && modo === 'efeito' && cfg.recorte === 'ia';
 const pausada = new OffscreenCanvas(L, A), gp = pausada.getContext('2d', { alpha: false });
 function desenharPausada() {
   gp.fillStyle = '#111827'; gp.fillRect(0, 0, L, A);
@@ -94,6 +102,7 @@ function mascaraIA(quadro) {
     for (let j = Math.max(0, y - 1); j <= Math.min(MA - 1, y + 1); j++) for (let i = Math.max(0, x - 1); i <= Math.min(ML - 1, x + 1); i++) { t += b[j * ML + i]; n++; }
     s[y * ML + x] = t / n;
   }
+  if (noPc()) { for (let i = 0, o = 3; i < s.length; i++, o += 4) pontos.data[o] = s[i]; gd.putImageData(pontos, 0, 0); return; }
   gl.activeTexture(gl.TEXTURE1); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, ML, MA, 0, gl.RED, gl.UNSIGNED_BYTE, s);
 }
@@ -114,10 +123,11 @@ function borrar(quadro) {
   const forca = (1 + cfg.desfoque / 8) * .8, r = Math.max(1, Math.round((Math.sqrt(4 * forca * forca + 1) - 1) / 2));
   for (let i = 0; i < 3; i++) { media(a, b, ML, MA, 4, ML * 4, r); media(b, a, MA, ML, ML * 4, 4, r); }
   for (let i = 3; i < a.length; i += 4) a[i] = 255;
+  if (noPc()) { gn.putImageData(new ImageData(a, ML, MA), 0, 0); fundoAtual = nevoa; return; }
   gl.activeTexture(gl.TEXTURE2); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, ML, MA, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(a.buffer));
 }
 function enviarFundo(quadro) {
-  let origem = fundo, chave = '';
+  const pc = noPc(), gf = pc ? ga : gFundo; let origem = fundo, chave = ''; if (pc !== noPcAntes) { noPcAntes = pc; chaveFundo = ''; }
   // Sem arquivo carregado, usa desfoque para nunca mostrar o quarto.
   // Placa no limite: troca o vídeo de fundo por uma cor lisa. A casa continua escondida.
   const pesado = alivio >= 3 && cfg.fundo === 'video';
@@ -133,6 +143,7 @@ function enviarFundo(quadro) {
     cobrir(gf, imagem, imagem.width, imagem.height, L, A);
   } else cobrir(gf, video, video.displayWidth, video.displayHeight, L, A);
   chaveFundo = alivio === 2 && tipo === 'video' ? 'guardado' : chave;
+  if (pc) { fundoAtual = atras; return; }
   gl.activeTexture(gl.TEXTURE2); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, origem);
 }
 function emitir(canvas) {
@@ -154,6 +165,15 @@ function processar(quadro) {
       tipo = 1;
     } else tipo = 2;
     enviarFundo(quadro);
+  }
+  if (noPc()) { // pessoa, recortada pela máscara, por cima do fundo
+    gj.globalCompositeOperation = 'copy'; cobrir(gj, quadro, quadro.displayWidth, quadro.displayHeight, L, A);
+    gj.globalCompositeOperation = 'destination-in'; gj.drawImage(molde, 0, 0, L, A);
+    gj.globalCompositeOperation = 'destination-over'; gj.drawImage(fundoAtual, 0, 0, L, A);
+    if (!saida || saida.desiredSize <= 0) return;
+    // Direto da memória: um quadro feito a partir da tela de desenho passaria pela placa de vídeo.
+    const f = new VideoFrame(gj.getImageData(0, 0, L, A).data, { format: 'RGBX', codedWidth: L, codedHeight: A, timestamp: Math.round(performance.now() * 1000) });
+    return void saida.write(f).catch(() => {});
   }
   const w = quadro.displayWidth, h = quadro.displayHeight, k = Math.max(L / w, A / h);
   gl.activeTexture(gl.TEXTURE0); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, quadro);

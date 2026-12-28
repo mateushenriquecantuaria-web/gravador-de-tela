@@ -17,6 +17,7 @@ O instalador baixa cerca de 280 MB de componentes. Se aparecer "O Windows proteg
 - **Fontes em tempo real:** a lista mostra o que abre e fecha, e dá para trocar a imagem no meio da live. Se a janela transmitida fechar, aparece "Já volto" até ela abrir de novo.
 - **Só o jogo:** mostra a tela só enquanto o jogo está na frente. Na live, fora do jogo aparece "Já volto"; na gravação, esse trecho fica de fora do vídeo.
 - **Escolha com miniaturas:** o painel da imagem mostra na hora o que abriu e fechou, também durante a live. Jogo e programa minimizados continuam na lista.
+- **Quantas plataformas de live você quiser:** cada uma com nome, servidor e chave próprios.
 - **Até 3 câmeras ao mesmo tempo:** as extras entram sem fundo, cada uma com canto e tamanho próprios.
 - **Vigia do som do PC:** religa se ele cair ou se o aparelho mudar, avisa quando falta e confere o arquivo no final.
 - **Atualização pelo programa:** avisa quando há versão nova, baixa deste repositório, confere e troca. Se a nova não abrir, volta para a anterior.
