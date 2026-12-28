@@ -1,7 +1,7 @@
 // Worker que monta o vídeo final: tela + câmera, deitado ou em pé.
 // Caminho leve: cola a câmera direto nos dados da tela, usando só o processador.
 // Assim a gravação não disputa a placa de vídeo com o jogo.
-let extrasVisiveis = true, porExtra = null, mostrarCam = false, espera = false, relatar = null, mudarLugar = null, trocarTela = null, esperar = null;
+let pedeFoto = false, extrasVisiveis = true, porExtra = null, mostrarCam = false, espera = false, relatar = null, mudarLugar = null, trocarTela = null, esperar = null;
 onmessage = ({ data: o }) => {
   if (!o.saida) {
     if ('mostrarCam' in o) mostrarCam = o.mostrarCam;
@@ -10,6 +10,7 @@ onmessage = ({ data: o }) => {
     if (o.tela && trocarTela) trocarTela(o.tela);
     if (o.lugar && mudarLugar) mudarLugar(o.lugar);
     if (o.relatorio && relatar) relatar();
+    if (o.foto) pedeFoto = true;
     if ('extrasVisiveis' in o) extrasVisiveis = o.extrasVisiveis;
     if (porExtra && (o.extra || 'soltarExtra' in o)) porExtra(o);
     return;
@@ -144,6 +145,33 @@ onmessage = ({ data: o }) => {
     l.forEach((c, i) => { const p = onde[i]; g.save(); g.beginPath(); g.roundRect(p.x, p.y, p.w, p.h, p.raio); g.clip(); encaixar(g, c === principal ? cam : c.f, p.x, p.y, p.w, p.h, true); g.restore(); });
   }
 
+  /* ---------- prévia no celular: a imagem pronta, pequena, tirada da memória ---------- */
+  let mini = null, gm = null, dadosMini = null;
+  function mandarFoto(daMemoria) {
+    const k = Math.min(1, 480 / Math.max(L, A)), l = Math.round(L * k), a = Math.round(A * k);
+    if (mini?.width !== l || mini.height !== a) { mini = new OffscreenCanvas(l, a); gm = mini.getContext('2d', { alpha: false, willReadFrequently: true }); dadosMini = gm.createImageData(l, a); }
+    if (daMemoria) { reduzir(dadosMini.data, l, a); gm.putImageData(dadosMini, 0, 0); } else gm.drawImage(canvas, 0, 0, l, a);
+    mini.convertToBlob({ type: 'image/jpeg', quality: .65 }).then(b => b.arrayBuffer()).then(b => postMessage({ foto: b }, [b]), () => postMessage({ foto: null }));
+  }
+  // Cada ponto da prévia é a média de quatro pontos do vídeo.
+  function reduzir(d, l, a) {
+    const b = pronto.b, { format: fmt, layout: p, colorSpace: cs } = pronto.init, p0 = p[0], yuv = fmt === 'I420' || fmt === 'NV12', passoX = L / l, passoY = A / a, mx = passoX >> 1, my = passoY >> 1;
+    const [kr, kb] = cs.matrix === 'bt709' ? [.2126, .0722] : [.299, .114], kg = 1 - kr - kb, ey = cs.fullRange ? 1 : 255 / 219, ec = cs.fullRange ? 1 : 255 / 224, oy = cs.fullRange ? 0 : 16;
+    const rv = 2 * (1 - kr) * ec, bu = 2 * (1 - kb) * ec, gu = bu * kb / kg, gv = rv * kr / kg, r = fmt[0] === 'B' ? 2 : 0;
+    for (let j = 0, n = 0; j < a; j++) {
+      const y = j * passoY | 0, l0 = p0.offset + y * p0.stride, l1 = l0 + my * p0.stride;
+      for (let i = 0; i < l; i++, n += 4) {
+        const x = i * passoX | 0;
+        if (yuv) {
+          const v0 = ((b[l0 + x] + b[l0 + x + mx] + b[l1 + x] + b[l1 + x + mx]) / 4 - oy) * ey, c = (y >> 1) * p[1].stride + p[1].offset; let u, v;
+          if (fmt === 'NV12') { const q = c + (x >> 1) * 2; u = b[q]; v = b[q + 1]; } else { u = b[c + (x >> 1)]; v = b[p[2].offset + (y >> 1) * p[2].stride + (x >> 1)]; }
+          u -= 128; v -= 128; d[n] = v0 + rv * v; d[n + 1] = v0 - gu * u - gv * v; d[n + 2] = v0 + bu * u;
+        } else { const q0 = l0 + x * 4, q1 = l1 + x * 4, m = mx * 4, s = c => (b[q0 + c] + b[q0 + m + c] + b[q1 + c] + b[q1 + m + c]) / 4; d[n] = s(r); d[n + 1] = s(1); d[n + 2] = s(2 - r); }
+        d[n + 3] = 255;
+      }
+    }
+  }
+
   async function quadro(timestamp) {
     avancar(); if (o.tela ? !tela : !cam) return;
     const coberta = espera || !!segurar;
@@ -151,11 +179,11 @@ onmessage = ({ data: o }) => {
     if (!inicio) inicio = performance.now();
     const estado = `${mostrarCam}|${coberta}|${naTela().length}`, mudou = novaTela || novaCam || estado !== estadoPronto;
     const leve = o.tela && !emPe && !coberta && !leveFalhou && FORMATOS.includes(tela.format) && tela.visibleRect.width === L && tela.visibleRect.height === A;
-    let f;
+    let f, daMemoria = false;
     if (leve) {
       try {
         if (mudou || !pronto?.init) { novaTela = novaCam = false; await montarLeve(); montados++; leves++; }
-        f = new VideoFrame(pronto.b, { ...pronto.init, timestamp });
+        f = new VideoFrame(pronto.b, { ...pronto.init, timestamp }); daMemoria = true;
       } catch { leveFalhou = true; }
     }
     if (!f) {
@@ -163,6 +191,7 @@ onmessage = ({ data: o }) => {
       f = new VideoFrame(canvas, { timestamp });
     }
     estadoPronto = estado;
+    if (pedeFoto) { pedeFoto = false; try { mandarFoto(daMemoria); } catch { postMessage({ foto: null }); } }
     if (saida.desiredSize > 0) saida.write(f).catch(() => {}); else f.close();
     if (!coberta && aAvisar && !--aAvisar) postMessage({ aberta: true });
   }

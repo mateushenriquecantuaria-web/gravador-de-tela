@@ -27,6 +27,34 @@ async function obedecer({ acao, valor }) {
 pc.ouvir('celular-pedido', p => obedecer(p).catch(e => aviso(explicar(e))));
 pc.ouvir('celular', m => { Object.assign(celular, m); mostrarCelular(); if (m.aparelhos) pc.celularEstado(estadoCelular()); });
 
+/* ---------- prévia ---------- */
+// Gravando, a imagem vem da montagem do vídeo, igual ao que é salvo. Parado, é uma foto da tela com a câmera no lugar dela.
+let quadroMini = null;
+const pegarCamera = () => new ImageCapture(camSaida).grabFrame();
+async function fotoParaCelular() {
+  if (gravador && juntador) {
+    if (!(juntador instanceof Worker)) return { motivo: 'A gravação direta não tem prévia. O vídeo está sendo gravado.' };
+    const w = juntador; return { foto: await new Promise((ok, falha) => {
+      const f = e => { if ('foto' in e.data) { w.removeEventListener('message', f); ok(e.data.foto); } }; w.addEventListener('message', f); w.postMessage({ foto: true });
+      setTimeout(() => { w.removeEventListener('message', f); falha(new Error('sem imagem')); }, 3000);
+    }) };
+  }
+  if (iniciando) return {};
+  const comTela = $('usaTela').checked, comCam = modo !== 'desligada' && camSaida; if (!comTela && !comCam) return { motivo: 'Ligue a imagem ou a câmera no gravador.' };
+  quadroMini ||= new OffscreenCanvas(480, 270); const g = quadroMini.getContext('2d', { alpha: false, willReadFrequently: true }), L = 480, A = 270; g.fillStyle = '#000'; g.fillRect(0, 0, L, A);
+  const por = (f, l, a, x, y, w, h, cortar) => { const k = (cortar ? Math.max : Math.min)(w / l, h / a); g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.drawImage(f, x + (w - l * k) / 2, y + (h - a * k) / 2, l * k, a * k); g.restore(); };
+  if (comTela) {
+    if (eAparelho($('fonte').value)) { const v = $('placa'); if (v.videoWidth) por(v, v.videoWidth, v.videoHeight, 0, 0, L, A); }
+    else { const f = await pc.foto(idCaptura()); if (f) { const b = await createImageBitmap(new Blob([f])); por(b, b.width, b.height, 0, 0, L, A); b.close(); } else return { motivo: 'Esperando a imagem...' }; }
+  }
+  if (comCam) {
+    const b = await pegarCamera(), c = $('canto').value, w = comTela ? L * $('tamanho').value : L, h = comTela ? w * 9 / 16 : A;
+    por(b, b.width, b.height, !comTela ? 0 : c[1] === 'd' ? L * .98 - w : L * .02, !comTela ? 0 : c[0] === 'b' ? A * .97 - h : A * .03, w, h, true); b.close();
+  }
+  return { foto: await (await quadroMini.convertToBlob({ type: 'image/jpeg', quality: .65 })).arrayBuffer() };
+}
+pc.ouvir('celular-previa', () => fotoParaCelular().then(pc.celularFoto, () => pc.celularFoto({})));
+
 function mostrarCelular() {
   const n = celular.aparelhos; $('abrirCelular').textContent = celular.ligado && n ? (n > 1 ? n + ' celulares ligados' : 'Celular ligado') : 'Controlar pelo celular';
   $('celularEstado').textContent = !celular.ligado ? '' : n ? (n > 1 ? `${n} celulares conectados.` : 'Celular conectado. Pode fechar esta janela.') : 'Esperando o celular...';

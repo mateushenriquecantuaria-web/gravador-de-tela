@@ -1,10 +1,11 @@
 {
-  "versao": "2.7.0",
+  "versao": "2.7.1",
   "motor": "45.8.2",
-  "arquivo": "app-2.7.0.asar.gz",
-  "tamanho": 4894755,
-  "sha256": "20f58761bccdff1401e8d3bd57e663a74a2b86f26fd0eba93154a4328411c219",
+  "arquivo": "app-2.7.1.asar.gz",
+  "tamanho": 4897577,
+  "sha256": "2921127adc265e72e1b98d88741a13d25b1d82b5088e12ab5382a42018d3b19f",
   "novidades": [
-    "Controle pelo celular: leia o QR code e comande a gravação, a live, o som e a câmera"
+    "Prévia do vídeo no controle pelo celular",
+    "Controle pelo celular com QR code"
   ]
 }

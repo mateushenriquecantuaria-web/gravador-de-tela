@@ -25,3 +25,5 @@ input[type=range]{width:100%;height:34px;margin:0;accent-color:var(--texto)}mete
 #recado{position:fixed;left:16px;right:16px;bottom:calc(18px + env(safe-area-inset-bottom));max-width:528px;margin:auto;padding:14px 16px;border-radius:4px;background:#0e0f10;border:1px solid var(--linha);border-left:4px solid var(--fraco);opacity:0;pointer-events:none;transition:opacity .15s}
 #recado.ver{opacity:1}#recado.verde{border-left-color:#37b24d}#recado.vermelho{border-left-color:var(--rec)}#recado.amarelo{border-left-color:var(--vivo)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+#previa{display:grid;gap:10px}#quadro{background:var(--fosso);border:1px solid var(--linha);border-radius:4px;aspect-ratio:16/9;max-height:60vh;display:grid;place-items:center;overflow:hidden;color:var(--fraco);text-align:center}
+#quadro[hidden]{display:none}#imagem{width:100%;height:100%;object-fit:contain;min-height:0}#imagem[hidden]{display:none}#semImagem{padding:12px}#semImagem:empty{display:none}#quadro.pe{aspect-ratio:9/16;margin:auto;max-width:100%}

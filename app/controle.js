@@ -22,6 +22,14 @@ exports.preparar = ({ janela, config, salvar }) => {
   const certa = c => { const a = Buffer.from(String(c || '')), b = Buffer.from(config.celular?.chave || ''); return b.length > 0 && a.length === b.length && crypto.timingSafeEqual(a, b); };
   const soltar = () => { for (const r of celulares) r.destroy(); celulares.clear(); contar(); };
 
+  // Uma imagem por vez, só quando um celular pede. Dois celulares recebem a mesma.
+  let pedindo = null, resolver = null, ultima = { hora: 0, f: null };
+  function previa() {
+    if (Date.now() - ultima.hora < 350) return Promise.resolve(ultima.f);
+    return pedindo ||= new Promise(ok => { resolver = ok; setTimeout(ok, 3500, null); mandar('celular-previa'); }).then(f => { ultima = { hora: f ? Date.now() : 0, f }; pedindo = resolver = null; return f; });
+  }
+  ipcMain.on('celular-foto', (_, f) => resolver?.(f));
+
   function atender(req, res) {
     const fim = (n, t = '') => { res.writeHead(n, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(t); };
     if (!deCasa(req.socket.remoteAddress)) return req.socket.destroy();
@@ -29,9 +37,9 @@ exports.preparar = ({ janela, config, salvar }) => {
     if (req.method === 'GET' && Object.hasOwn(ARQUIVOS, rota)) {
       const [nome, tipo] = ARQUIVOS[rota];
       return fs.readFile(path.join(PASTA, nome), (e, b) => { if (e) return fim(404); res.writeHead(200, { 'Content-Type': tipo, 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY',
-        'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'" }); res.end(b); });
+        'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'" }); res.end(b); });
     }
-    if (rota !== '/estado' && rota !== '/pedido') return fim(404);
+    if (!['/estado', '/pedido', '/previa'].includes(rota)) return fim(404);
     // A chave vai em um cabeçalho próprio: outro site aberto no celular não consegue mandar pedidos.
     if (!certa(req.headers['x-chave'])) return fim(401, 'chave');
     if (rota === '/estado' && req.method === 'GET') {
@@ -39,6 +47,10 @@ exports.preparar = ({ janela, config, salvar }) => {
       res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store' }); res.write(estado + '\n');
       celulares.add(res); contar(); res.on('error', () => {}); return void res.on('close', () => { if (celulares.delete(res)) contar(); });
     }
+    if (rota === '/previa' && req.method === 'GET') return void previa().then(f => {
+      if (!f?.foto) return fim(503, f?.motivo || 'Esperando a imagem...');
+      res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); res.end(Buffer.from(f.foto));
+    });
     if (rota === '/pedido' && req.method === 'POST') {
       let t = ''; req.on('data', d => { t += d; if (t.length > 2000) req.destroy(); });
       return void req.on('end', () => {

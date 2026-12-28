@@ -53,6 +53,27 @@ setInterval(() => { if (ouvido && Date.now() - ouvido > 12000) { ouvido = 0; cor
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ouvido && Date.now() - ouvido > 6000) { ouvido = 0; corte?.abort(); } });
 addEventListener('hashchange', () => location.reload());
 
+/* ---------- prévia ---------- */
+// Pede uma imagem de cada vez e só com a página aberta e à vista, para não pesar no jogo.
+let ver = true, endereco = ''; try { ver = localStorage.previa !== 'nao'; } catch {}
+const esperar = ms => new Promise(ok => setTimeout(ok, ms)), naTela = () => { const r = $('quadro').getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; };
+const semImagem = t => { $('semImagem').textContent = t; if (t) $('imagem').hidden = true; };
+function mostrarBotao() { $('verPrevia').setAttribute('aria-pressed', ver); $('quadro').hidden = !ver; }
+$('verPrevia').onclick = () => { ver = !ver; try { localStorage.previa = ver ? 'sim' : 'nao'; } catch {} mostrarBotao(); };
+$('imagem').onload = () => { $('quadro').classList.toggle('pe', $('imagem').naturalHeight > $('imagem').naturalWidth); };
+(async () => {
+  mostrarBotao();
+  for (;;) {
+    const comeco = Date.now();
+    if (ver && !document.hidden && !$('painel').inert && naTela()) try {
+      const r = await fetch('previa', { headers: { 'X-Chave': chave }, signal: AbortSignal.timeout(6000) });
+      if (r.ok) { const antes = endereco; $('imagem').src = endereco = URL.createObjectURL(await r.blob()); await $('imagem').decode().catch(() => {}); if (antes) URL.revokeObjectURL(antes); $('imagem').hidden = false; semImagem(''); }
+      else if (r.status === 503) semImagem(await r.text());
+    } catch {}
+    await esperar(Math.max(150, (estado?.gravando ? 500 : 1500) - (Date.now() - comeco)));
+  }
+})();
+
 $('gravar').onclick = () => {
   if (!estado) return; if (!estado.gravando) return pedir('iniciar');
   // Encerrar pede dois toques, para não acabar por acidente no bolso.
