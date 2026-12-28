@@ -50,7 +50,7 @@ motor.onmessage = ({ data: d }) => {
 const previa = new MediaStream([camSaida]); let janelaAberta = true;
 // Janela minimizada, ou atrás do jogo durante a gravação ou a live, não desenha a prévia: sobra placa de vídeo para o jogo.
 function acertarPrevia() { const s = janelaAberta && (!gravador || document.hasFocus()) ? previa : null; if ($('cam').srcObject !== s) $('cam').srcObject = s; }
-acertarPrevia(); pc.aoMudarPrevia(v => { janelaAberta = v; acertarPrevia(); });
+acertarPrevia(); pc.aoMudarPrevia(v => { janelaAberta = v; acertarPrevia(); mostrarExtras(); });
 for (const e of ['focus', 'blur']) addEventListener(e, () => acertarPrevia());
 function ajustes() {
   return { recorte: $('recorte').value, fundo: $('fundo').value, desfoque: +$('desfoque').value, corFundo: $('corFundo').value, corPano: $('corPano').value, tolerancia: +$('tolerancia').value, suavidade: +$('suavidade').value };
@@ -90,6 +90,7 @@ async function aplicarModo(m) {
   mostrar();
 }
 function mostrar() {
+  if (typeof mostrarExtras === 'function') mostrarExtras();
   for (const b of $('modos').children) b.setAttribute('aria-pressed', b.dataset.modo === modo);
   const ligada = modo !== 'desligada';
   $('cam').hidden = !ligada; $('opCam').hidden = !ligada; $('opFundo').hidden = modo !== 'efeito';
@@ -269,7 +270,7 @@ function juntar(faixaTela, faixaCam, extra = {}) {
   const tela = faixaTela ? ler(faixaTela) : null, cam = faixaCam ? ler(faixaCam) : null;
   w.postMessage({ tela, cam, comCamera: modo !== 'desligada', cortar: $('cortar').checked, saida: saida.writable, fps: +$('fps').value, canto: $('canto').value, tamanho: +$('tamanho').value, redonda: $('redonda').checked, ...extra }, [saida.writable, ...(tela ? [tela] : []), ...(cam ? [cam] : [])]);
   w.temCam = !!cam; juntador = w; w.addEventListener('message', e => { if (e.data.aberta) voltouAoAr(); });
-  limpar.push(() => { w.terminate(); saida.stop(); juntador = null; });
+  limpar.push(() => { w.terminate(); saida.stop(); juntador = null; }); ligarExtras(w);
   return saida;
 }
 function formato(comAudio) {
@@ -324,7 +325,7 @@ async function gravar(aoVivo = false, peloAtalho = false) {
       video = juntar(video, c, { ...(fixo || { fps }), espera: foraDoJogo(), atraso: atrasoDa(f) });
     } else {
       const c = video = camSaida.clone(); limpar.push(() => c.stop());
-      if (aoVivo) video = juntar(null, c, fixo);
+      if (aoVivo || temExtras()) video = juntar(null, c, fixo || { fps });
     }
 
     const faixas = [video];
@@ -386,7 +387,7 @@ async function gravar(aoVivo = false, peloAtalho = false) {
 }
 function finalizar() { if (gravador && gravador.state !== 'inactive') gravador.stop(); }
 function tela(on) {
-  acertarPrevia(); document.body.classList.toggle('gravando', on); document.body.classList.toggle('vivo', on && vivo); $('fonte').disabled = on && !atual; $('usaTela').disabled = $('usaSom').disabled = on; if (!on && !$('estados').querySelector('.falhou')) $('estados').replaceChildren();
+  acertarPrevia(); mostrarExtras(); document.body.classList.toggle('gravando', on); document.body.classList.toggle('vivo', on && vivo); $('fonte').disabled = on && !atual; $('usaTela').disabled = $('usaSom').disabled = on; if (!on && !$('estados').querySelector('.falhou')) $('estados').replaceChildren();
   $('opcoes').disabled = on; $('gravar').disabled = false; $('pausar').disabled = !on; $('vivo').disabled = on;
   $('gravar').firstChild.textContent = on ? (vivo ? 'Encerrar a live' : 'Parar e salvar') : 'Gravar'; $('pausar').firstChild.textContent = on && vivo ? 'Tela de espera' : 'Pausar';
   $('estado').textContent = on ? (vivo ? 'Ao vivo' : 'Gravando') : 'Pronto para gravar';

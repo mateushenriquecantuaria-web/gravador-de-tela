@@ -1,5 +1,5 @@
 // Atalhos de teclado e controle, avisos na tela e chat durante o jogo.
-const ACOES = { gravar: 'Gravar / parar (ou encerrar a live)', pausar: 'Pausar a gravação (na live, tela "Já volto")', mic: 'Ligar / silenciar o microfone', somPc: 'Ligar / silenciar o som do jogo', camera: 'Ligar / desligar a câmera', canto: 'Mudar a câmera de canto', tamanho: 'Mudar o tamanho da câmera', chat: 'Mostrar / esconder o chat', situacao: 'Ver se está gravando', desligada: 'Câmera desligada', normal: 'Câmera normal', efeito: 'Câmera com fundo' };
+const ACOES = { gravar: 'Gravar / parar (ou encerrar a live)', pausar: 'Pausar a gravação (na live, tela "Já volto")', mic: 'Ligar / silenciar o microfone', somPc: 'Ligar / silenciar o som do jogo', camera: 'Ligar / desligar a câmera', canto: 'Mudar a câmera de canto', tamanho: 'Mudar o tamanho da câmera', extras: 'Mostrar / esconder as outras câmeras', chat: 'Mostrar / esconder o chat', situacao: 'Ver se está gravando', desligada: 'Câmera desligada', normal: 'Câmera normal', efeito: 'Câmera com fundo' };
 const BOTOES = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'L3', 'R3', 'Cima', 'Baixo', 'Esquerda', 'Direita', 'Xbox'];
 const CONTROLE_PADRAO = { gravar: [8, 0], pausar: [8, 1], mic: [8, 2], chat: [8, 3], situacao: [8, 13], camera: [8, 12], canto: [8, 15] };
 let teclas = {}, controle = CONTROLE_PADRAO, escolhendo = null, segurando = '', desde = 0, disparou = false, maior = [];
@@ -122,6 +122,7 @@ function agir(a) {
   else if (a === 'camera') agir(modo === 'desligada' ? ultimoModo : 'desligada');
   else if (a === 'canto') trocarLugar('canto', ['bd', 'be', 'ce', 'cd'], 'Câmera: ');
   else if (a === 'tamanho') trocarLugar('tamanho', ['0.15', '0.22', '0.32'], 'Câmera ');
+  else if (a === 'extras') alternarExtras();
   else if (a === 'chat') abrirChat('alternar');
   else if (a === 'situacao') situacao();
   else if (a === 'salvar-e-fechar') { fecharDepois = true; gravador ? finalizar() : pc.fechar(); }

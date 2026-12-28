@@ -1,12 +1,12 @@
 {
-  "versao": "2.4.3",
+  "versao": "2.5.0",
   "motor": "45.8.2",
-  "arquivo": "app-2.4.3.asar.gz",
-  "tamanho": 4869260,
-  "sha256": "71360b63a05bdcd152b2218c7f42290461ce34cab0baa899bcccbc657ac501a9",
+  "arquivo": "app-2.5.0.asar.gz",
+  "tamanho": 4873481,
+  "sha256": "0b65d2311bfc0536e30d7574ea69518ef26ee8b6afe68373b5f6e8ce79091c40",
   "novidades": [
-    "Cenas pesadas mais lisas: o gravador alivia antes de o vídeo do PC encher e volta ao normal depois",
-    "Pede prioridade ao Windows para não perder imagens do jogo",
-    "Menu parado não conta mais como engasgo"
+    "Até 3 câmeras ao mesmo tempo, cada uma com lugar e tamanho",
+    "Fundo desfocado feito fora do vídeo integrado, para sobrar força para o jogo",
+    "O fundo desfocado não vira mais cor lisa"
   ]
 }

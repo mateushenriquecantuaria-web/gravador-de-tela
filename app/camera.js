@@ -8,7 +8,6 @@ const tela = new OffscreenCanvas(L, A);
 const gl = tela.getContext('webgl2', { alpha: false, antialias: false });
 const mini = new OffscreenCanvas(ML, MA), gm = mini.getContext('2d', { willReadFrequently: true });
 const fundo = new OffscreenCanvas(L, A), gf = fundo.getContext('2d', { alpha: false });
-const borrado = new OffscreenCanvas(L / 4, A / 4), gb = borrado.getContext('2d', { alpha: false });
 const pausada = new OffscreenCanvas(L, A), gp = pausada.getContext('2d', { alpha: false });
 function desenharPausada() {
   gp.fillStyle = '#111827'; gp.fillRect(0, 0, L, A);
@@ -20,7 +19,7 @@ function mudarTamanho(sim) {
   if (sim === leve) return;
   leve = sim; L = sim ? 640 : 1280; A = sim ? 360 : 720;
   for (const c of [tela, fundo, pausada]) { c.width = L; c.height = A; }
-  borrado.width = L / 4; borrado.height = A / 4; chaveFundo = ''; desenharPausada();
+  chaveFundo = ''; desenharPausada();
 }
 
 let saida, modo = 'desligada', cfg = {}, ia = null, carregando = null, anterior = null, vez = 0;
@@ -98,25 +97,42 @@ function mascaraIA(quadro) {
   gl.activeTexture(gl.TEXTURE1); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, ML, MA, 0, gl.RED, gl.UNSIGNED_BYTE, s);
 }
+// Desfoque feito no processador, em cima da imagem pequena que a IA já usa. No vídeo integrado, o jogo fica com a placa só para ele.
+// Três médias seguidas, na horizontal e na vertical, dão o mesmo resultado de um desfoque suave.
+const passes = [new Uint8ClampedArray(ML * MA * 4), new Uint8ClampedArray(ML * MA * 4)];
+function media(de, para, n, linhas, pn, pl, r) {
+  const k = 1 / (2 * r + 1);
+  for (let l = 0; l < linhas; l++) for (let c = 0; c < 3; c++) {
+    const b = l * pl + c, fim = b + (n - 1) * pn; let s = de[b] * (r + 1);
+    for (let i = 1; i <= r; i++) s += de[Math.min(fim, b + i * pn)];
+    for (let i = 0, o = b; i < n; i++, o += pn) { para[o] = s * k; s += de[Math.min(fim, o + (r + 1) * pn)] - de[Math.max(b, o - r * pn)]; }
+  }
+}
+function borrar(quadro) {
+  if (cfg.recorte !== 'ia') cobrir(gm, quadro, quadro.displayWidth, quadro.displayHeight, ML, MA);
+  let [a, b] = passes; a.set(gm.getImageData(0, 0, ML, MA).data);
+  const forca = (1 + cfg.desfoque / 8) * .8, r = Math.max(1, Math.round((Math.sqrt(4 * forca * forca + 1) - 1) / 2));
+  for (let i = 0; i < 3; i++) { media(a, b, ML, MA, 4, ML * 4, r); media(b, a, MA, ML, ML * 4, 4, r); }
+  for (let i = 3; i < a.length; i += 4) a[i] = 255;
+  gl.activeTexture(gl.TEXTURE2); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, ML, MA, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(a.buffer));
+}
 function enviarFundo(quadro) {
   let origem = fundo, chave = '';
   // Sem arquivo carregado, usa desfoque para nunca mostrar o quarto.
-  // Placa no limite: troca o desfoque ou o vídeo por uma cor lisa. A casa continua escondida.
-  const pesado = alivio >= 3 && (cfg.fundo === 'desfoque' || cfg.fundo === 'video');
+  // Placa no limite: troca o vídeo de fundo por uma cor lisa. A casa continua escondida.
+  const pesado = alivio >= 3 && cfg.fundo === 'video';
   const tipo = pesado ? 'cor' : (cfg.fundo === 'imagem' && !imagem) || (cfg.fundo === 'video' && !video) ? 'desfoque' : cfg.fundo;
-  // No nível 2, o fundo desfocado continua igual, mas só é refeito de vez em quando.
-  if (alivio === 2 && chaveFundo === 'guardado' && (tipo === 'desfoque' || tipo === 'video') && ++vezFundo % 20) return;
-  if (tipo === 'desfoque') {
-    gb.filter = `blur(${(1 + cfg.desfoque / 8) * L / 1280}px)`;
-    cobrir(gb, quadro, quadro.displayWidth, quadro.displayHeight, L / 4 + 8, A / 4 + 8); origem = borrado;
-  } else if (tipo === 'cor') {
+  // O quarto quase não muda: o fundo desfocado é refeito de vez em quando, e mais raramente com a placa cheia.
+  if (tipo === 'desfoque') { chave = 'desfoque' + cfg.desfoque; if (chave !== chaveFundo || ++vezFundo % (alivio ? 12 : 3) === 0) borrar(quadro); chaveFundo = chave; return; }
+  if (alivio === 2 && chaveFundo === 'guardado' && tipo === 'video' && ++vezFundo % 20) return;
+   if (tipo === 'cor') {
     chave = pesado ? '#23262b' : cfg.corFundo; if (chave === chaveFundo) return;
     gf.fillStyle = chave; gf.fillRect(0, 0, L, A);
   } else if (tipo === 'imagem') {
     chave = 'imagem'; if (chave === chaveFundo) return;
     cobrir(gf, imagem, imagem.width, imagem.height, L, A);
   } else cobrir(gf, video, video.displayWidth, video.displayHeight, L, A);
-  chaveFundo = alivio === 2 && (tipo === 'desfoque' || tipo === 'video') ? 'guardado' : chave;
+  chaveFundo = alivio === 2 && tipo === 'video' ? 'guardado' : chave;
   gl.activeTexture(gl.TEXTURE2); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, origem);
 }
 function emitir(canvas) {

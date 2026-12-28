@@ -52,7 +52,7 @@ meter::-webkit-meter-optimum-value{background:var(--texto);border-radius:0;trans
 #semFonte{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;background:#000;color:var(--fraco)}
 .gravando #fotoTela{opacity:.22}
 #palco::after{content:"";position:absolute;inset:0;border:2px solid transparent;pointer-events:none}.gravando #palco::after{border-color:var(--sinal)}
-#cam{position:absolute;object-fit:cover;z-index:1}#cam.espelho{transform:scaleX(-1)}#cam.pegar{cursor:crosshair}
+#cam{position:absolute;object-fit:cover;z-index:1}#palco .camExtra{position:absolute;object-fit:cover;z-index:1}#cam.espelho{transform:scaleX(-1)}#cam.pegar{cursor:crosshair}
 #estados{position:absolute;left:14px;top:12px;z-index:2;display:grid;gap:4px;font-size:15px}
 #estados div{display:flex;gap:8px;align-items:center;background:rgba(14,15,16,.8);padding:3px 9px}
 #estados i{width:9px;height:9px;border-radius:50%;background:#8b8d90;flex:none}#estados .enviando i{background:var(--vivo)}#estados .falhou i{background:var(--rec)}

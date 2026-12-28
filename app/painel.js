@@ -71,8 +71,8 @@ mandarPreferencias(); pc.lerPc();
 pc.ouvir('prioridade', n => { $('prioridadeTexto').textContent = n >= 4 ? 'Prioridade no vídeo do PC: alta.' : n === 3 ? 'Prioridade no vídeo do PC: acima do normal.' : 'O Windows não deu prioridade no vídeo do PC. Para conseguir, abra o gravador como administrador.'; });
 pc.ouvir('aliviar', n => {
   motor.postMessage({ alivio: n }); if (modo === 'desligada') return;
-  const pesado = modo === 'efeito' && ['desfoque', 'video'].includes($('fundo').value);
-  if (n === 3 && gravador) toast(pesado ? 'Vídeo do PC cheio: fundo da câmera virou cor lisa' : 'Vídeo do PC cheio: câmera com menos quadros', 'amarelo');
+  const pesado = modo === 'efeito' && $('fundo').value === 'video';
+  if (n === 3 && gravador && pesado) toast('Vídeo do PC cheio: fundo da câmera virou cor lisa', 'amarelo');
 });
 
 /* ---------- vídeos ---------- */
@@ -109,7 +109,7 @@ pc.ouvir('fila', f => {
 });
 
 /* ---------- gravação direta ---------- */
-const querDireto = () => $('direto').checked && $('usaTela').checked && !eAparelho($('fonte').value) && $('fonte').value !== 'jogo';
+const querDireto = () => $('direto').checked && $('usaTela').checked && !eAparelho($('fonte').value) && $('fonte').value !== 'jogo' && !temExtras(); // a gravação direta só sabe juntar uma câmera
 const situacaoCam = () => ({ ligada: modo !== 'desligada', canto: $('canto').value, tamanho: +$('tamanho').value, redonda: $('redonda').checked });
 // Devolve true se começou. Se não der, o programa grava do jeito compatível.
 async function gravarDireto(plano, nome) {

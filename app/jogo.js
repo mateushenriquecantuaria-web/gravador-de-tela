@@ -3,7 +3,7 @@ const { BrowserWindow, globalShortcut, ipcMain, screen, session, desktopCapturer
 
 const PADRAO = { gravar: 'F7', pausar: 'F8', desligada: 'F9', normal: 'F10', efeito: 'F11', mic: 'F6', chat: 'F5', situacao: 'F4', canto: 'F3', camera: 'F2', somPc: 'F1' };
 for (const k in PADRAO) PADRAO[k] = 'Ctrl+Shift+' + PADRAO[k];
-PADRAO.tamanho = '';
+PADRAO.tamanho = PADRAO.extras = '';
 // Tecla sozinha ou combinação. Letra ou número sozinhos só ficam presos durante a gravação (veja "comum").
 const VALIDO = /^(?:(?=.*(?:Ctrl|Alt)\+)(?:Ctrl\+)?(?:Alt\+)?(?:Shift\+)?(?:[A-Z0-9]|F(?:[1-9]|1\d|2[0-4])|num(?:\d|add|sub|mult|div|dec)|Insert|Delete|Home|End|PageUp|PageDown|Up|Down|Left|Right)|(?:Shift\+)?(?:F(?:[1-9]|1[013-9]|2[0-4])|num(?:\d|add|sub|mult|div|dec)|Insert|Home|End|PageUp|PageDown)|[A-Z0-9])$/;
 const comum = t => /^[A-Z0-9]$/.test(t);
