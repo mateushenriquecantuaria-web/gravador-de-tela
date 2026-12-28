@@ -477,7 +477,7 @@ pc.aoVivo(m => {
   if (!d) { d = document.createElement('div'); d.id = 'e_' + m.id; d.append(document.createElement('i'), document.createElement('span')); $('estados').append(d); }
   d.className = m.estado; d.lastChild.textContent = (NOMES[m.id] ? nomeDe(m.id) : 'Plataforma') + ': ' + m.texto;
 });
-const amostras = new Float32Array(1024); let vezMedida = 0;
+const niveis = { mic: 0, pc: 0 }, amostras = new Float32Array(1024); let vezMedida = 0;
 setInterval(() => {
   if (gravador) {
     const s = Math.floor((acumulado + (gravador.state === 'recording' ? performance.now() - inicio : 0)) / 1000);
@@ -489,7 +489,7 @@ setInterval(() => {
   if (gravador) picoMic = Math.max(picoMic, pico);
   const olhando = !gravador || document.hasFocus(); if (olhando) $('nivel').value = pico; let picoPc = 0;
   if (gravador || placa) { if (analisadorPc) { analisadorPc.getFloatTimeDomainData(amostras); for (const v of amostras) picoPc = Math.max(picoPc, Math.abs(v)); } if (juntador && gravador && !gravador.cair && ++vezMedida % 10 === 0) medir().then(m => { if (m) pc.antigoMedida(Math.min(1, m.agora / fpsAtual)); }); }
-  if (olhando) $('nivelPc').value = picoPc;
+  if (olhando) $('nivelPc').value = picoPc; niveis.mic = micMudo ? 0 : pico; niveis.pc = picoPc;
 }, 200);
 
 (async () => {

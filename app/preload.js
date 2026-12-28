@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('pc', {
   plataformas: chamar('plataformas'), salvarPlataforma: chamar('salvar-plataforma'), paginaDaChave: chamar('pagina-da-chave'), criarPlataforma: chamar('criar-plataforma'), removerPlataforma: chamar('remover-plataforma'),
   vivoComecar: chamar('vivo-comecar'), vivoDados: chamar('vivo-dados'), vivoParar: chamar('vivo-parar'),
   atalhos: chamar('atalhos'), soltarAtalhos: chamar('soltar-atalhos'), mudarAtalho: chamar('mudar-atalho'), atalhosPadrao: chamar('atalhos-padrao'),
+  celular: chamar('celular'), celularEstado: e => ipcRenderer.send('celular-estado', e),
   avisar: chamar('avisar'), chat: chamar('chat'), foto: chamar('foto'),
   preferencias: chamar('preferencias'), plano: chamar('plano'), vigiar: chamar('vigiar'), diretoComecar: chamar('direto-comecar'), diretoSomInicio: chamar('direto-som-inicio'), diretoSom: chamar('direto-som'),
   diretoEvento: chamar('direto-evento'), diretoPausar: chamar('direto-pausar'), diretoContinuar: chamar('direto-continuar'), diretoPararTela: chamar('direto-parar-tela'), diretoParar: chamar('direto-parar'),
@@ -15,7 +16,7 @@ contextBridge.exposeInMainWorld('pc', {
   procurarAtualizacao: chamar('atualizacao-procurar'), instalarAtualizacao: chamar('atualizacao-instalar'),
   montarAgora: chamar('montar-agora'), prepararYoutube: chamar('preparar-youtube'), fila: chamar('fila'), lerPc: chamar('pc'), provarPlaca: chamar('provar-placa'), jogos: chamar('jogos'), mudarJogo: chamar('mudar-jogo'),
   videos: chamar('videos'), miniatura: chamar('miniatura'), abrirVideo: chamar('abrir-video'), mostrarVideo: chamar('mostrar-video'), apagarVideo: chamar('apagar-video'),
-  ouvir: (canal, f) => { if (['pc', 'jogo', 'fila', 'dizer', 'aliviar', 'prioridade', 'direto-caiu', 'frente', 'atualizacao', 'consertados'].includes(canal)) ipcRenderer.on(canal, (_, m) => f(m)); },
+  ouvir: (canal, f) => { if (['pc', 'jogo', 'fila', 'dizer', 'aliviar', 'prioridade', 'direto-caiu', 'frente', 'atualizacao', 'consertados', 'celular', 'celular-pedido'].includes(canal)) ipcRenderer.on(canal, (_, m) => f(m)); },
   aoMudarPrevia: f => ipcRenderer.on('previa', (_, v) => f(v)),
   aoVivo: f => ipcRenderer.on('vivo', (_, m) => f(m)),
   aoAgir: f => ipcRenderer.on('acao', (_, a) => f(a))

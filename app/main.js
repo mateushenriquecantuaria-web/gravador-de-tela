@@ -1,7 +1,7 @@
 // Processo principal: janela, atalhos, captura da tela e gravação no disco.
 const { app, BrowserWindow, ipcMain, session, desktopCapturer, dialog, protocol, net, shell, nativeImage, powerSaveBlocker, Menu } = require('electron');
 const path = require('path'), os = require('os'), fs = require('fs'), { pathToFileURL } = require('url');
-const aovivo = require('./aovivo.js'), Ritmo = require('./ritmo.js'), jogo = require('./jogo.js'), automatico = require('./automatico.js'), atualizar = require('./atualizar.js'), faixaSom = require('./faixasom.js');
+const aovivo = require('./aovivo.js'), Ritmo = require('./ritmo.js'), jogo = require('./jogo.js'), automatico = require('./automatico.js'), atualizar = require('./atualizar.js'), faixaSom = require('./faixasom.js'), controle = require('./controle.js');
 
 app.setAppUserModelId('br.gravador.tela');
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
@@ -70,6 +70,7 @@ function iniciar() {
   aovivo.preparar(m => { if (!janela.isDestroyed()) janela.webContents.send('vivo', m); });
 
   jogo.preparar({ janela, config, salvar: salvarConfig });
+  controle.preparar({ janela, config, salvar: salvarConfig });
   auto = automatico.preparar({ janela, config, salvar: salvarConfig, pastaVideos });
   atualizar.preparar({ janela, ocupado: () => gravando || auto.ocupado(), fechar: () => { podeFechar = true; janela.close(); } });
   // Vídeos que saíram com o som escondido são consertados ao abrir o programa.

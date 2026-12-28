@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#191a1c"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Gravador">
+<title>Controle do gravador</title><link rel="icon" href="icone.png"><link rel="apple-touch-icon" href="icone.png"><link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<p id="ligacao" role="status">Conectando ao gravador...</p>
+<main id="painel" inert>
+  <section id="topo"><div id="tempo">00:00:00</div><div id="estado">Parado</div></section>
+  <button id="gravar" class="grande">Gravar</button>
+  <div class="dois"><button data-acao="pausar" id="pausar">Pausar</button><button id="vivo">Entrar ao vivo</button></div>
+  <p id="aviso" role="status"></p><div id="lives"></div>
+
+  <section><h2>Som</h2>
+    <div class="linha"><button class="chave" data-acao="mic" id="mic">Microfone</button><meter id="nivelMic" max="1"></meter></div>
+    <label>Volume do microfone <input type="range" data-campo="volMic" min="0" max="3" step=".05"></label>
+    <div class="linha"><button class="chave" data-acao="somPc" id="somPc">Som do PC</button><meter id="nivelPc" max="1"></meter></div>
+    <label>Volume do PC <input type="range" data-campo="volPc" min="0" max="2" step=".05"></label></section>
+
+  <section><h2>Câmera</h2>
+    <div class="tres" id="modos"><button data-acao="desligada">Desligada</button><button data-acao="normal">Normal</button><button data-acao="efeito">Com fundo</button></div>
+    <div class="dois"><label>Posição <select data-campo="canto"></select></label><label>Tamanho <select data-campo="tamanho"></select></label></div>
+    <label>Fundo <select data-campo="fundo"></select></label>
+    <button data-acao="extras" id="extras">Mostrar ou esconder as outras câmeras</button></section>
+
+  <section><h2>Imagem</h2>
+    <label>O que gravar <select data-campo="fonte"></select></label>
+    <div class="dois"><label>Tamanho do vídeo <select data-campo="altura"></select></label><label>Qualidade <select data-campo="qualidade"></select></label></div></section>
+
+  <section><h2>Durante o jogo</h2>
+    <div class="dois"><button data-acao="chat">Mostrar ou esconder o chat</button><button data-acao="situacao">Ver no PC se está gravando</button></div></section>
+</main>
+<div id="recado" role="status"></div>
+<script src="pagina.js"></script>
+</body>
+</html>

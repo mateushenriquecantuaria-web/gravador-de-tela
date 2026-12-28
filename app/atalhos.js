@@ -10,7 +10,8 @@ try { // combinações novas do programa não tomam as que a pessoa já escolheu
 const nomeTecla = t => t ? t.replace(/num(\w+)$/, (_, n) => 'Numérico ' + ({ add: '+', sub: '-', mult: '*', div: '/', dec: ',' }[n] || n)) : 'Nenhuma', nomeCombo = c => c?.length ? c.map(b => BOTOES[b] || 'Botão ' + b).join(' + ') : 'Nenhum';
 const chaveDe = c => [...(c || [])].sort((x, y) => x - y).join(); // a ordem dos botões não importa
 const tecla = a => teclas[a] ? nomeTecla(teclas[a]) : 'o botão da tela';
-const toast = (t, cor) => { if ($('avisosTela').checked) pc.avisar(t, cor).catch(() => {}); };
+let ultimoRecado = { n: 0, texto: '', cor: '' }; // o celular mostra o mesmo aviso
+const toast = (t, cor) => { ultimoRecado = { n: ultimoRecado.n + 1, texto: t, cor: cor || '' }; if ($('avisosTela').checked) pc.avisar(t, cor).catch(() => {}); };
 
 function montarAtalhos() {
   $('tabelaAtalhos').replaceChildren(...Object.entries(ACOES).map(([a, nome]) => {

@@ -1,0 +1,27 @@
+@font-face{font-family:Barlow;font-weight:400;src:url(400.woff2)}
+@font-face{font-family:Barlow;font-weight:600;src:url(600.woff2)}
+/* As mesmas cores do gravador: vermelho só gravando, âmbar só ao vivo. */
+:root{color-scheme:dark;--fundo:#191a1c;--fosso:#0e0f10;--alto:#26282b;--linha:#36383c;--texto:#ecebe7;--fraco:#a2a19b;--rec:#e2392f;--vivo:#f0a51f;--sinal:var(--texto)}
+body.gravando{--sinal:var(--rec)}body.vivo{--sinal:var(--vivo)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--fundo);color:var(--texto);font:400 17px/1.35 Barlow,system-ui,sans-serif;touch-action:manipulation}
+main{max-width:560px;margin:auto;padding:0 16px calc(90px + env(safe-area-inset-bottom));display:grid;gap:14px;transition:opacity .2s}main[inert]{opacity:.35}
+#topo{position:sticky;top:0;z-index:2;background:var(--fundo);border:0;margin:0 -16px;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;border-bottom:1px solid var(--linha);display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+#tempo{font-size:38px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--sinal);line-height:1}#estado{color:var(--fraco);text-align:right}
+section{border-top:1px solid var(--linha);padding-top:14px;display:grid;gap:12px;min-width:0}h2{font-size:18px;font-weight:600;margin:0}
+button,select{font:inherit;color:var(--texto);background:var(--alto);border:1px solid var(--linha);border-radius:4px;min-height:50px;padding:8px 12px;width:100%;min-width:0}
+select{background:var(--fosso);text-overflow:ellipsis}button{font-weight:600}button:active:enabled{background:#3a3d42}button:disabled,select:disabled,input:disabled{opacity:.4}
+:focus-visible{outline:2px solid var(--texto);outline-offset:2px}
+.grande{min-height:84px;font-size:24px;background:var(--texto);color:#17181a;border-color:var(--texto)}.grande:active:enabled{background:#cfcdc7}
+.gravando .grande{background:var(--rec);border-color:var(--rec);color:#fff}.vivo .grande{background:var(--vivo);border-color:var(--vivo);color:#17181a}
+.dois,.tres{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:end}.tres{grid-template-columns:repeat(3,minmax(0,1fr));gap:0}
+.tres button{border-radius:0;padding:8px 4px}.tres button+button{border-left:0}[aria-pressed=true]{background:var(--texto);color:#17181a;border-color:var(--texto)}
+label{display:grid;gap:6px;color:var(--fraco);font-size:15px;min-width:0}label>*{font-size:17px}
+.linha{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:center}
+.chave{text-align:left;display:flex;align-items:center;justify-content:space-between;gap:8px}.chave::after{content:"Desligado";font-weight:400;opacity:.8}.chave[aria-pressed=true]::after{content:"Ligado"}
+input[type=range]{width:100%;height:34px;margin:0;accent-color:var(--texto)}meter{width:100%;height:10px}
+#aviso:empty,#lives:empty{display:none}#aviso{margin:0;color:var(--fraco);overflow-wrap:anywhere}#lives{display:grid;gap:4px}
+#ligacao{margin:0;padding:12px 16px;background:var(--texto);color:#17181a;font-weight:600;text-align:center}#ligacao[hidden]{display:none}
+#recado{position:fixed;left:16px;right:16px;bottom:calc(18px + env(safe-area-inset-bottom));max-width:528px;margin:auto;padding:14px 16px;border-radius:4px;background:#0e0f10;border:1px solid var(--linha);border-left:4px solid var(--fraco);opacity:0;pointer-events:none;transition:opacity .15s}
+#recado.ver{opacity:1}#recado.verde{border-left-color:#37b24d}#recado.vermelho{border-left-color:var(--rec)}#recado.amarelo{border-left-color:var(--vivo)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}

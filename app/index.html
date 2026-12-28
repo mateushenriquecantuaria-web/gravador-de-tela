@@ -12,7 +12,23 @@
   <nav id="abas"><button data-vista="gravarVista" aria-current="true">Gravar</button><button data-vista="videosVista">Vídeos</button><button data-vista="ajustesVista">Ajustes</button></nav>
   <button id="temNova" hidden></button>
   <div id="jogoAgora" role="status"></div>
+  <button id="abrirCelular">Controlar pelo celular</button>
 </header>
+<div id="celularJanela" popover role="dialog" aria-label="Controlar pelo celular">
+  <h3>Controlar pelo celular</h3>
+  <p id="celularErro" class="alerta" role="status"></p>
+  <div id="celularLigado" hidden>
+    <canvas id="qr" role="img" aria-label="QR code para abrir o controle no celular"></canvas>
+    <div>
+      <ol><li>Ligue o celular no mesmo Wi-Fi deste PC.</li><li>Aponte a câmera do celular para o código e abra o link.</li><li>Se o Windows perguntar sobre o firewall, clique em Permitir.</li></ol>
+      <b id="celularEstado" role="status"></b>
+      <label class="campo">Não abriu? Tente outra rede <select id="celularRede"></select></label>
+      <small>Ou digite no navegador do celular:</small><small id="celularLink"></small>
+    </div>
+    <small class="fim">Quem tiver este código e estiver no seu Wi-Fi pode controlar o gravador. Não mostre ele na live. Se alguém copiar, troque.</small>
+  </div>
+  <div class="lado"><button class="simples" id="celularTrocar">Trocar o código</button><button class="simples" id="celularDesligar">Desligar o controle</button><button class="simples" id="celularFechar">Fechar</button></div>
+</div>
 
 <main class="vista" id="gravarVista">
   <div class="fosso"><div id="palco">
@@ -187,5 +203,7 @@
 <script src="painel.js"></script>
 <script src="extras.js"></script>
 <script src="som.js"></script>
+<script src="qrcode.js"></script>
+<script src="celular-pc.js"></script>
 </body>
 </html>

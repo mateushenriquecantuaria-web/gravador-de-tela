@@ -120,3 +120,9 @@ dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 18px;margin:12p
 /* ---- atualização ---- */
 #temNova{width:auto;align-self:center;margin-left:auto;background:var(--texto);color:var(--fundo);border-color:var(--texto);padding:3px 12px}#temNova:hover:enabled{background:#fff}#temNova:not([hidden])+#jogoAgora{margin-left:0}
 #novidades{margin:14px 0;padding-left:20px;display:grid;gap:6px;max-width:62ch}#baixado{display:block;width:min(420px,100%);margin:14px 0}
+
+/* ---- controle pelo celular ---- */
+#abrirCelular{width:auto;align-self:center;padding:4px 12px;white-space:nowrap}
+#celularJanela{margin:auto;width:640px;max-width:calc(100vw - 40px);max-height:calc(100vh - 40px);overflow:auto;background:var(--fundo);color:var(--texto);border:1px solid var(--linha);border-radius:4px;padding:20px}#celularJanela::backdrop{background:#000a}
+#celularLigado{display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px;margin:14px 0}#celularLigado .fim{grid-column:1/-1}#celularLigado ol{margin:0 0 12px;padding-left:20px;display:grid;gap:6px}
+#qr{border-radius:4px;align-self:start}#celularLink{overflow-wrap:anywhere;user-select:text;color:var(--texto)}#celularEstado{display:block;font-weight:600;margin-bottom:10px}#celularJanela .campo{margin:0 0 12px}
