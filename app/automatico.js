@@ -24,7 +24,10 @@ exports.preparar = ({ janela, config, salvar, pastaVideos }) => {
     if ('monitor' in m) { monitores.get(m.vez)?.(m.monitor); monitores.delete(m.vez); }
     if (m.amostra) receber(m.amostra);
     if (m.frente) avisarFrente(m.frente);
+    if ('prioridade' in m) enviar('prioridade', m.prioridade);
   });
+  // Com o vídeo integrado cheio, pede ao Windows que atenda a captura antes do resto. Ela é curta; o jogo quase não sente.
+  const priorizar = (pids, sim) => vigia.postMessage({ prioridade: pids, sim });
   let vigiando = false, vista = '', ultima = 0; const cheios = new Set(); // programas já vistos em tela cheia
   const perguntar = m => new Promise(ok => { const v = ++vez; monitores.set(v, ok); setTimeout(() => { monitores.delete(v); ok(null); }, 1500); vigia.postMessage({ ...m, vez: v }); });
   const ritmo = () => vigia.postMessage({ passo: vigiando ? 500 : sessao || testando ? 2000 : 5000 });
@@ -106,12 +109,14 @@ exports.preparar = ({ janela, config, salvar, pastaVideos }) => {
   function medirSessao(a) {
     const s = sessao, e = s.p ? s.p.entregue(s.fps) : s.antigo; if (s.parada) return;
     if (perfil.ehJogo(a)) { jogo = { chave: chave(a), nome: nomeDo(a), pid: a.pid }; s.jogo ??= { ...jogo }; }
-    s.gpu.push(a.gpu);
+    if (e === null || e >= perfil.PARADA) s.gpu.push(a.gpu); // menu parado não diz nada sobre o jogo
+    if (e !== null && e >= perfil.PARADA) { s.soma += e; s.vezes++; }
     if (automatico && s.alivio.amostra(a.gpu, e)) enviar('aliviar', s.alivio.nivel);
   }
-  const abrirSessao = o => { sessao = { gpu: [], alivio: new perfil.Alivio(), jogo: jogo && { ...jogo }, fps: o.fps, altura: o.altura, comeco: Date.now(), quadros: 0, novos: 0, tempo: 0, antigo: null }; ritmo(); return sessao; };
+  const abrirSessao = o => { sessao = { gpu: [], alivio: new perfil.Alivio(), soma: 0, vezes: 0, jogo: jogo && { ...jogo }, fps: o.fps, altura: o.altura, comeco: Date.now(), quadros: 0, novos: 0, tempo: 0, antigo: null }; ritmo(); return sessao; };
   // Fecha a conta da gravação: aprende sobre o jogo e devolve as dicas.
   function concluir(s, entregue, segundos) {
+    if (s.vezes >= 5) entregue = s.soma / s.vezes;
     const m = { altura: s.altura, fps: s.fps, entregue, segundos, gpu: s.gpu.length ? s.gpu.reduce((a, b) => a + b, 0) / s.gpu.length : 0 };
     if (automatico && s.jogo) {
       const p = config.jogos[s.jogo.chave] || { nome: s.jogo.nome, altura: s.altura, fps: s.fps };
@@ -129,6 +134,7 @@ exports.preparar = ({ janela, config, salvar, pastaVideos }) => {
     for (let i = 0; i < 350 && !(p.inicio && p.m.quadros > 0) && !p.saiu; i++) await new Promise(ok => setTimeout(ok, 20));
     clearInterval(h); seg.inicio = p.inicio;
     if (!p.inicio || !p.m.quadros || p.saiu) { await p.matar(); return p.erro || 'a placa não entregou imagem.'; }
+    priorizar([p.p.pid], true);
     p.fim.then(() => { if (sessao === s && s.p === p && !s.parada) enviar('direto-caiu', p.erro.slice(-300)); });
     guardar(s); return '';
   }
@@ -240,7 +246,7 @@ exports.preparar = ({ janela, config, salvar, pastaVideos }) => {
   app.on('before-quit', () => { fila.parar(); });
   const numero = id => +String(id).split(':')[1];
   return {
-    minis, ocupado: () => !!sessao || !!fila.atual,
+    minis, priorizar, ocupado: () => !!sessao || !!fila.atual,
     // Diz, de cada janela, se ela ainda existe, se está minimizada e se é o jogo.
     async janelas(ids) {
       const r = direto.TESTE ? global.janelasTeste || {} : await perguntar({ janelas: ids.map(numero) }); if (!r) return null;

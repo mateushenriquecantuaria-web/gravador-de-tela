@@ -2,7 +2,7 @@
 // Fica fora da janela para não travar os botões.
 import { FilesetResolver, ImageSegmenter } from './ia/vision_bundle.mjs';
 
-let L = 1280, A = 720, leve = false, par = 0, fixo = false, alivio = 0, vezQuadro = 0;
+let L = 1280, A = 720, leve = false, par = 0, fixo = false, alivio = 0, vezQuadro = 0, vezFundo = 0;
 const ML = 256, MA = 144;
 const tela = new OffscreenCanvas(L, A);
 const gl = tela.getContext('webgl2', { alpha: false, antialias: false });
@@ -102,8 +102,10 @@ function enviarFundo(quadro) {
   let origem = fundo, chave = '';
   // Sem arquivo carregado, usa desfoque para nunca mostrar o quarto.
   // Placa no limite: troca o desfoque ou o vídeo por uma cor lisa. A casa continua escondida.
-  const pesado = alivio >= 2 && (cfg.fundo === 'desfoque' || cfg.fundo === 'video');
+  const pesado = alivio >= 3 && (cfg.fundo === 'desfoque' || cfg.fundo === 'video');
   const tipo = pesado ? 'cor' : (cfg.fundo === 'imagem' && !imagem) || (cfg.fundo === 'video' && !video) ? 'desfoque' : cfg.fundo;
+  // No nível 2, o fundo desfocado continua igual, mas só é refeito de vez em quando.
+  if (alivio === 2 && chaveFundo === 'guardado' && (tipo === 'desfoque' || tipo === 'video') && ++vezFundo % 20) return;
   if (tipo === 'desfoque') {
     gb.filter = `blur(${(1 + cfg.desfoque / 8) * L / 1280}px)`;
     cobrir(gb, quadro, quadro.displayWidth, quadro.displayHeight, L / 4 + 8, A / 4 + 8); origem = borrado;
@@ -114,7 +116,7 @@ function enviarFundo(quadro) {
     chave = 'imagem'; if (chave === chaveFundo) return;
     cobrir(gf, imagem, imagem.width, imagem.height, L, A);
   } else cobrir(gf, video, video.displayWidth, video.displayHeight, L, A);
-  chaveFundo = chave;
+  chaveFundo = alivio === 2 && (tipo === 'desfoque' || tipo === 'video') ? 'guardado' : chave;
   gl.activeTexture(gl.TEXTURE2); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, origem);
 }
 function emitir(canvas) {

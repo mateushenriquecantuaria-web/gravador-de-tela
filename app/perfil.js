@@ -20,6 +20,8 @@ const indice = (d, p) => { const i = d.findIndex(x => x.altura === p.altura && x
 const podeSerJogo = a => !!a && a.cheia && !!a.exe && !IGNORAR.test(a.exe);
 const ehJogo = a => podeSerJogo(a) && a.gpuJogo >= 20;
 
+const PARADA = .3; // abaixo disso, a tela está parada: menu, pausa ou carregamento
+
 // Aprende com a gravação que terminou. "entregue" vai de 0 a 1: quanto do ritmo pedido chegou de verdade.
 function aprender(perfil, d, m) {
   const p = { bons: 0, ...perfil }; let i = indice(d, p);
@@ -37,13 +39,19 @@ function aprender(perfil, d, m) {
 function escolher(testes) {
   return testes.find(t => t.entregue >= .93) || testes.reduce((a, b) => b.entregue > a.entregue + .04 ? b : a);
 }
-// Durante a gravação: 0 = tudo normal, 3 = câmera no mínimo. Nunca volta atrás no meio do vídeo.
+// Durante a gravação: 0 = tudo normal, 3 = câmera no mínimo.
+// Os dois primeiros níveis quase não aparecem no vídeo, por isso entram cedo, antes de a imagem engasgar. Com folga, volta.
 class Alivio {
-  constructor() { this.nivel = 0; this.ruins = 0; }
+  constructor() { this.nivel = 0; this.cheia = 0; this.folga = 0; }
+  // Devolve true quando o nível muda. Menu e tela parada (quase nenhuma imagem nova) não contam como engasgo.
   amostra(gpu, entregue) {
-    this.ruins = gpu >= 92 && (entregue === null ? gpu >= 97 : entregue < .85) ? this.ruins + 1 : 0;
-    if (this.ruins < 4 || this.nivel >= 3) return false;
-    this.ruins = 0; this.nivel++; return true;
+    const parada = entregue !== null && entregue < PARADA, falta = !parada && (entregue === null ? gpu >= 97 : entregue < .85);
+    if (gpu < 80) { this.cheia = 0; if (this.nivel && ++this.folga >= (this.nivel === 3 ? 20 : 8)) { this.folga = 0; this.nivel--; return true; } return false; }
+    this.folga = 0; if (parada) return false;
+    const pede = this.nivel === 0 ? gpu >= 88 : this.nivel === 1 ? gpu >= 90 && (falta || gpu >= 94) : gpu >= 92 && falta;
+    this.cheia = pede ? this.cheia + 1 : 0;
+    if (this.nivel >= 3 || this.cheia < [2, 2, 5][this.nivel]) return false;
+    this.cheia = 0; this.nivel++; return true;
   }
 }
 function resumo(m, pc) {
@@ -53,4 +61,4 @@ function resumo(m, pc) {
   if (pc.ramLivre < 1.5e9) l.push('A memória RAM estava quase cheia. Feche o navegador antes de jogar.');
   return l;
 }
-module.exports = { degraus, inicial, indice, ehJogo, podeSerJogo, aprender, escolher, Alivio, resumo };
+module.exports = { degraus, inicial, indice, ehJogo, podeSerJogo, aprender, escolher, Alivio, PARADA, resumo };

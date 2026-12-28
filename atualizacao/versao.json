@@ -1,12 +1,12 @@
 {
-  "versao": "2.4.2",
+  "versao": "2.4.3",
   "motor": "45.8.2",
-  "arquivo": "app-2.4.2.asar.gz",
-  "tamanho": 4867846,
-  "sha256": "5ee5d7e0570c9d98557ea63abc56b6913370674df78cf7eadee401c30ff520ac",
+  "arquivo": "app-2.4.3.asar.gz",
+  "tamanho": 4869260,
+  "sha256": "71360b63a05bdcd152b2218c7f42290461ce34cab0baa899bcccbc657ac501a9",
   "novidades": [
-    "Som mais limpo: não estoura nos momentos altos",
-    "Microfone sem o eco do jogo que sai pela caixa de som",
-    "O jogo abaixa enquanto você fala"
+    "Cenas pesadas mais lisas: o gravador alivia antes de o vídeo do PC encher e volta ao normal depois",
+    "Pede prioridade ao Windows para não perder imagens do jogo",
+    "Menu parado não conta mais como engasgo"
   ]
 }

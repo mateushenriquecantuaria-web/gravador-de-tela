@@ -170,7 +170,12 @@ onmessage = ({ data: o }) => {
       await new Promise(ok => setTimeout(ok, Math.max(0, base + n * passo - performance.now())));
     }
   })();
-  relatar = () => postMessage({ relatorio: { fps: inicio ? chegaram * 1000 / (performance.now() - inicio) : 0, leve: leves / Math.max(1, montados) } });
+  // Conta segundo a segundo. Menu e tela parada ficam fora da média, para não parecer engasgo.
+  const segundos = [];
+  function contar() { if (inicio) { chegaram++; const s = Math.floor((performance.now() - inicio) / 1000); segundos[s] = (segundos[s] || 0) + 1; } }
+  function media(l) { const v = Array.from(l, x => x || 0), a = v.filter(x => x >= o.fps * .3); return a.length ? a.reduce((x, y) => x + y, 0) / a.length : v.length ? v.reduce((x, y) => x + y, 0) / v.length : 0; }
+  const cheios = () => { const n = Math.floor((performance.now() - inicio) / 1000), l = []; for (let i = 0; i < n; i++) l.push(segundos[i] || 0); return l; };
+  relatar = () => postMessage({ relatorio: { fps: !inicio ? 0 : media(cheios()) || chegaram * 1000 / (performance.now() - inicio), agora: inicio ? media(cheios().slice(-2)) : 0, leve: leves / Math.max(1, montados) } });
 
   async function ler(stream, chegou, guardar) {
     const r = stream.getReader(); if (guardar) guardar(r);
@@ -196,8 +201,8 @@ onmessage = ({ data: o }) => {
     } catch { return null; } finally { f.close(); }
   }
   const lerTela = s => { let meu; ler(s, async f => { if (leitor !== meu) return f.close();
-    const t = performance.now(); if (!atraso || !tela) { if (inicio) chegaram++; return usar(f); } if (t < segurar) { ultima = null; return f.close(); }
-    const c = await copiar(f); if (!c) return; if (inicio) chegaram++; if (leitor !== meu || !atraso) return c.close(); emFila.push({ f: c, t }); }, r => { leitor = meu = r; }).catch(() => {}); };
+    const t = performance.now(); if (!atraso || !tela) { contar(); return usar(f); } if (t < segurar) { ultima = null; return f.close(); }
+    const c = await copiar(f); if (!c) return; contar(); if (leitor !== meu || !atraso) return c.close(); emFila.push({ f: c, t }); }, r => { leitor = meu = r; }).catch(() => {}); };
   if (o.tela) lerTela(o.tela);
   trocarTela = s => { soltarFila(); leitor?.cancel().catch(() => {}); leveFalhou = false; lerTela(s); };
   if (o.cam) ler(o.cam, f => { if (cam) cam.close(); cam = f; novaCam = camMudou = true; });

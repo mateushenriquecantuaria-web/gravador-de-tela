@@ -462,7 +462,7 @@ setInterval(() => {
   if (mic) { analisador.getFloatTimeDomainData(amostras); for (const v of amostras) pico = Math.max(pico, Math.abs(v)); }
   if (gravador) picoMic = Math.max(picoMic, pico);
   const olhando = !gravador || document.hasFocus(); if (olhando) $('nivel').value = pico; let picoPc = 0;
-  if (gravador || placa) { if (analisadorPc) { analisadorPc.getFloatTimeDomainData(amostras); for (const v of amostras) picoPc = Math.max(picoPc, Math.abs(v)); } if (juntador && gravador && !gravador.cair && ++vezMedida % 20 === 0) medir().then(m => { if (m) pc.antigoMedida(Math.min(1, m.fps / fpsAtual)); }); }
+  if (gravador || placa) { if (analisadorPc) { analisadorPc.getFloatTimeDomainData(amostras); for (const v of amostras) picoPc = Math.max(picoPc, Math.abs(v)); } if (juntador && gravador && !gravador.cair && ++vezMedida % 10 === 0) medir().then(m => { if (m) pc.antigoMedida(Math.min(1, m.agora / fpsAtual)); }); }
   if (olhando) $('nivelPc').value = picoPc;
 }, 200);
 

@@ -149,6 +149,7 @@ ipcMain.handle('estado', (_, on, minimizar) => {
   if (on) bloqueio = powerSaveBlocker.start('prevent-app-suspension');
   // Durante a gravação, o Windows atende o gravador antes dos programas comuns.
   for (const p of app.getAppMetrics()) try { os.setPriority(p.pid, on ? os.constants.priority.PRIORITY_ABOVE_NORMAL : os.constants.priority.PRIORITY_NORMAL); } catch {}
+  auto?.priorizar(app.getAppMetrics().filter(p => p.type === 'GPU' || p.type === 'Browser').map(p => p.pid), on);
   if (process.platform === 'win32') janela.setOverlayIcon(on ? nativeImage.createFromPath(path.join(__dirname, 'gravando.png')) : null, on ? 'Gravando ou ao vivo' : '');
   if (on && minimizar) janela.minimize();
 });

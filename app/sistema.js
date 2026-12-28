@@ -72,6 +72,12 @@ function ligar() {
     const b = Buffer.alloc(512), t = m.tela;
     return { pid: pid[0], exe: nomeDo(pid[0]), titulo: texto(b, Math.max(0, f.titulo(h, b, 255))), cheia: t.d > t.e && r.e <= t.e && r.c <= t.c && r.d >= t.d && r.b >= t.b };
   }
+  // Ordem de atendimento na placa de vídeo, só dos processos do próprio gravador. Tenta alta (4) e depois acima do normal (3).
+  let naPlaca = () => 0;
+  try {
+    const dar = k.load('gdi32.dll').func('int32 __stdcall D3DKMTSetProcessSchedulingPriorityClass(uintptr_t h, int c)');
+    naPlaca = (pid, sim) => { const h = f.abrir(0x1200, 0, pid) || f.abrir(0x200, 0, pid); if (!h) return 0; try { return (sim ? [4, 3] : [2]).find(c => dar(h, c) >= 0) || 0; } finally { f.fechar(h); } };
+  } catch {}
   let oculta = () => false; // programa da loja fechado deixa uma janela escondida para trás
   try { const d = k.load('dwmapi.dll').func('int __stdcall DwmGetWindowAttribute(uintptr_t h, uint32 a, _Out_ uint32 *v, uint32 n)'); oculta = h => { const v = [0]; return d(h, 14, v, 4) === 0 && !!v[0]; }; } catch {}
   function janela(h) {
@@ -96,7 +102,7 @@ function ligar() {
     }
   } catch {}
   return {
-    frente, ler, janela, mostrar: h => f.mostrar(h, 4), // 4: volta da barra de tarefas sem passar na frente
+    frente, ler, janela, naPlaca, mostrar: h => f.mostrar(h, 4), // 4: volta da barra de tarefas sem passar na frente
     monitorEm: (x, y) => String(f.monitorEm({ x, y }, 2)),
     pentes() { const n = f.bios(0x52534D42, 0, null, 0); if (!n) return null; const b = Buffer.alloc(n); f.bios(0x52534D42, 0, b, n); return contarPentes(b); }
   };
@@ -132,6 +138,7 @@ if (parentPort) {
     if ('rapido' in m && s) { clearInterval(rapido); rapido = null; ultima = ''; if (m.rapido) rapido = setInterval(conferir, 40); }
     if (m.passo && m.passo !== passo) { passo = m.passo; if (s) { clearTimeout(hora); hora = setTimeout(medir, passo); } }
     if (m.janelas) { const r = {}; for (const h of m.janelas) try { r[h] = s && s.janela(h); } catch {} responder({ janelas: r, vez: m.vez }); }
+    if (m.prioridade) { let r = 9; for (const p of m.prioridade) try { r = Math.min(r, s ? s.naPlaca(p, m.sim) : 0); } catch { r = 0; } if (m.sim && s) responder({ prioridade: r }); }
     if (m.mostrar && s) try { s.mostrar(m.mostrar); } catch {}
     if (m.monitor) { let v = null; try { v = s && s.monitorEm(m.monitor.x, m.monitor.y); } catch {} responder({ monitor: v, vez: m.vez }); }
   });

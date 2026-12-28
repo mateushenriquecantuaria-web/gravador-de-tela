@@ -68,11 +68,11 @@ for (const id of ['automatico', 'altura', 'fps', 'economia']) $(id).addEventList
 $('direto').addEventListener('change', () => { trocando = trocando.then(conferirCamera).catch(() => {}); });
 $('notaAuto').hidden = !$('automatico').checked;
 mandarPreferencias(); pc.lerPc();
+pc.ouvir('prioridade', n => { $('prioridadeTexto').textContent = n >= 4 ? 'Prioridade no vídeo do PC: alta.' : n === 3 ? 'Prioridade no vídeo do PC: acima do normal.' : 'O Windows não deu prioridade no vídeo do PC. Para conseguir, abra o gravador como administrador.'; });
 pc.ouvir('aliviar', n => {
   motor.postMessage({ alivio: n }); if (modo === 'desligada') return;
   const pesado = modo === 'efeito' && ['desfoque', 'video'].includes($('fundo').value);
-  if (n === 2 && !pesado) return;
-  toast(n === 2 ? 'Placa cheia: fundo da câmera virou cor lisa' : 'Placa cheia: câmera com menos quadros', 'amarelo');
+  if (n === 3 && gravador) toast(pesado ? 'Vídeo do PC cheio: fundo da câmera virou cor lisa' : 'Vídeo do PC cheio: câmera com menos quadros', 'amarelo');
 });
 
 /* ---------- vídeos ---------- */
