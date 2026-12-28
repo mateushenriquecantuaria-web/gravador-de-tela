@@ -185,4 +185,4 @@ $('atualizarJa').onclick = async () => {
 };
 pc.ouvir('atualizacao', m => { $('baixado').value = m.pct; $('versaoTexto').textContent = m.pct < 100 ? `Baixando: ${m.pct}%` : 'Pronto. O programa vai fechar e abrir de novo.'; });
 setTimeout(procurarNova, 4000);
-pc.ouvir('consertados', n => { if (!gravador) aviso(n > 1 ? `Recuperei o som de ${n} vídeos que tinham saído mudos.` : 'Recuperei o som de um vídeo que tinha saído mudo.'); if (vista === 'videosVista') abrirVista('videosVista'); });
+pc.ouvir('consertados', n => { if (!gravador) aviso(n > 1 ? `Consertei o som de ${n} vídeos já gravados.` : 'Consertei o som de um vídeo já gravado.'); if (vista === 'videosVista') abrirVista('videosVista'); });

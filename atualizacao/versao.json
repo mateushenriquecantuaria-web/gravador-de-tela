@@ -1,12 +1,11 @@
 {
-  "versao": "2.6.1",
+  "versao": "2.6.2",
   "motor": "45.8.2",
-  "arquivo": "app-2.6.1.asar.gz",
-  "tamanho": 4876840,
-  "sha256": "8bc0d21bda14f1a72954aeecaa8c22954b0520829bb6a53492d2f976ca7f4669",
+  "arquivo": "app-2.6.2.asar.gz",
+  "tamanho": 4878130,
+  "sha256": "409ca936193f140049a24681ffb24c6b046be96099a60039872c5a9ba419611b",
   "novidades": [
-    "Som sem os cortes curtos que apareciam a cada 3 segundos, em qualquer jogo",
-    "Conserta sozinho o som dos vídeos já gravados",
-    "Mais folga para o som quando o PC está ocupado"
+    "O som não corta mais ao assistir: imagem e som ficam lado a lado no arquivo",
+    "Conserta sozinho os vídeos já gravados com esse problema"
   ]
 }

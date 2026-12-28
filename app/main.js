@@ -73,7 +73,7 @@ function iniciar() {
   auto = automatico.preparar({ janela, config, salvar: salvarConfig, pastaVideos });
   atualizar.preparar({ janela, ocupado: () => gravando || auto.ocupado(), fechar: () => { podeFechar = true; janela.close(); } });
   // Vídeos que saíram com o som escondido são consertados ao abrir o programa.
-  setTimeout(async () => { if (gravando) return; const n = await faixaSom.consertarPasta(pastaVideos()); if (n && !janela.isDestroyed()) janela.webContents.send('consertados', n); }, 3000);
+  setTimeout(async () => { if (gravando) return; const n = await faixaSom.consertarPasta(pastaVideos(), () => gravando); if (n && !janela.isDestroyed()) janela.webContents.send('consertados', n); }, 3000);
   ipcMain.handle('inicio', () => ({ novidade: atualizar.abriu(), pasta: pastaVideos(), imagem: nomeDe('imagem'), video: nomeDe('video') }));
 }
 // Telas e janelas em buscas separadas: se a de janelas travar, as telas continuam funcionando.
@@ -141,7 +141,8 @@ ipcMain.handle('fechar-arquivo', async (_, apagar, som) => {
   await new Promise(ok => { fluxo.once('close', ok); fluxo.end(ritmo.resto()); if (fluxo.destroyed) ok(); });
   if (apagar) { fs.rmSync(caminho, { force: true }); return null; } // só o arquivo vazio que acabou de ser criado
   if (!som) return null;
-  await faixaSom.consertar(caminho, som).catch(() => false); return faixaSom.temSom(caminho).catch(() => null);
+  await faixaSom.consertar(caminho, som).catch(() => false); const tem = await faixaSom.temSom(caminho).catch(() => null);
+  await faixaSom.organizar(caminho).catch(() => {}); return tem;
 });
 ipcMain.handle('estado', (_, on, minimizar) => {
   gravando = on; jogo.gravando(on);

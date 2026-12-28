@@ -104,12 +104,60 @@ async function fecharBuracos(arq) {
   try { for (const [a, b] of trocas) await w.write(b, 0, b.length, a); } finally { await w.close(); }
   await fs.promises.utimes(arq, datas.atime, datas.mtime); return true;
 }
-async function consertarPasta(pasta) {
+// Com o PC ocupado, o som pode ficar segundos atrás da imagem dentro do arquivo. O tempo está certo, mas quem toca
+// lê aos poucos: chega na imagem, o som ainda não foi lido, e ele corta. Aqui o vídeo é regravado com os dois lado a lado.
+// Nada é recomprimido. O original só é trocado depois da cópia pronta.
+const RASCUNHO = '.arrumando', espera = ms => new Promise(ok => setTimeout(ok, ms));
+async function organizar(arq) {
+  const { app } = require('electron'), exe = app.isPackaged ? path.join(process.resourcesPath, 'ffmpeg.exe') : process.env.FFMPEG_TESTE || 'ffmpeg';
+  const antes = await fs.promises.stat(arq), disco = await fs.promises.statfs(path.dirname(arq)).catch(() => null), tmp = arq + RASCUNHO;
+  if (disco && disco.bavail * disco.bsize < antes.size * 1.05 + 5e8) return false; // sem espaço para a cópia
+  try {
+    const certo = await new Promise(ok => {
+      const p = require('child_process').spawn(exe, ['-nostdin', '-hide_banner', '-loglevel', 'error', '-y', '-i', arq, '-map', '0:v', '-map', '0:a?', '-c', 'copy', ...(antes.size < 2e9 ? ['-movflags', '+faststart'] : []), '-f', 'mp4', tmp], { windowsHide: true, stdio: 'ignore' });
+      p.on('error', () => ok(false)); p.on('close', c => ok(c === 0));
+    });
+    if (!certo || (await fs.promises.stat(tmp)).size < antes.size * .97) throw new Error('cópia incompleta');
+    await fs.promises.utimes(tmp, antes.atime, antes.mtime);
+    for (let i = 0; ; i++) try { await fs.promises.rename(tmp, arq); return true; } catch (e) { if (i === 4) throw e; await espera(400); } // antivírus ou player segurando o arquivo
+  } catch { await fs.promises.rm(tmp, { force: true }).catch(() => {}); return false; }
+}
+// Olha os primeiros blocos: quanto de imagem e de som já foi entregue em cada um.
+async function somAtrasado(arq) {
+  const Ritmo = require('./ritmo.js'), d = await fs.promises.open(arq, 'r'), fim = {}, escala = {};
+  try {
+    const { size } = await d.stat(); let vistos = 0;
+    for (let a = 0; a + 16 <= size && vistos < 4;) {
+      const c = Buffer.alloc(16); await d.read(c, 0, 16, a); let n = c.readUInt32BE(0); const tipo = c.toString('latin1', 4, 8); if (n === 1) n = Number(c.readBigUInt64BE(8)); if (n < 8) break;
+      if (tipo === 'moov' || tipo === 'moof') {
+        if (n > 5e6) return false; const b = Buffer.alloc(n); await d.read(b, 0, n, a);
+        if (tipo === 'moov') { if (!b.includes('mvex')) return false; for (const t of dentroDe(b, 'trak')) { const h = Ritmo.achar(t, 'mdia', 'mdhd'); escala[numero(t)] = [t.includes('soun') ? 'som' : 'imagem', h.readUInt32BE(h[8] ? 28 : 20)]; } }
+        else {
+          vistos++;
+          for (const t of dentroDe(b, 'traf')) {
+            const [nome, e] = escala[dentroDe(t, 'tfhd')[0].readUInt32BE(12)] || [], h = dentroDe(t, 'tfdt')[0], r = dentroDe(t, 'trun')[0]; if (!nome || !h || !r) continue;
+            const op = r.readUInt32BE(8), q = r.readUInt32BE(12), p0 = 16 + (op & 1 ? 4 : 0) + (op & 4 ? 4 : 0), salto = 4 * [0x100, 0x200, 0x400, 0x800].filter(f => op & f).length;
+            let s = h[8] ? Number(h.readBigUInt64BE(12)) : h.readUInt32BE(12); if (op & 0x100) for (let i = 0; i < q; i++) s += r.readUInt32BE(p0 + i * salto); fim[nome] = s / e;
+          }
+        }
+      }
+      a += n;
+    }
+  } finally { await d.close(); }
+  return fim.imagem !== undefined && Object.values(escala).some(e => e[0] === 'som') && fim.imagem - (fim.som || 0) > .7;
+}
+async function consertarPasta(pasta, parar = () => false) {
   let n = 0;
   try {
+    for (const x of await fs.promises.readdir(pasta)) if (/^gravacao_.*\.mp4\.arrumando$/.test(x)) await fs.promises.rm(path.join(pasta, x), { force: true }).catch(() => {});
     const l = (await fs.promises.readdir(pasta)).filter(x => /^gravacao_.*\.mp4$/.test(x)).sort().slice(-60);
-    for (const x of l) { if (await consertar(path.join(pasta, x)).catch(() => false)) n++; await fecharBuracos(path.join(pasta, x)).catch(() => {}); }
+    for (const x of l) {
+      const arq = path.join(pasta, x); if (parar()) break;
+      let mexeu = await consertar(arq).catch(() => false); await fecharBuracos(arq).catch(() => {});
+      if (await somAtrasado(arq).catch(() => false) && await organizar(arq)) mexeu = true;
+      if (mexeu) n++;
+    }
   } catch {}
   return n;
 }
-module.exports = { Inicio, fecharBuracos, consertar, consertarPasta, temSom };
+module.exports = { Inicio, organizar, somAtrasado, fecharBuracos, consertar, consertarPasta, temSom };
