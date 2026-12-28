@@ -1,11 +1,12 @@
 {
-  "versao": "2.7.1",
+  "versao": "2.7.2",
   "motor": "45.8.2",
-  "arquivo": "app-2.7.1.asar.gz",
-  "tamanho": 4897577,
-  "sha256": "2921127adc265e72e1b98d88741a13d25b1d82b5088e12ab5382a42018d3b19f",
+  "arquivo": "app-2.7.2.asar.gz",
+  "tamanho": 4899186,
+  "sha256": "f762e4901c4ac90459420d20bf460f2f073447f5304c679517f38e2dfae990d6",
   "novidades": [
-    "Prévia do vídeo no controle pelo celular",
-    "Controle pelo celular com QR code"
+    "A webcam que trava com a placa de captura volta sozinha",
+    "A placa de captura usa menos a conexão USB",
+    "Controle pelo celular com prévia do vídeo"
   ]
 }

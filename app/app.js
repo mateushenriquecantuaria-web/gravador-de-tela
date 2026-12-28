@@ -44,6 +44,7 @@ const motor = new Worker('camera.js', { type: 'module' });
 motor.postMessage({ saida: camSaida.writable, cfg: ajustes() }, [camSaida.writable]);
 motor.onerror = e => { aviso('Erro na câmera: ' + e.message); };
 motor.onmessage = ({ data: d }) => {
+  if (d.fps) ultimoQuadro = performance.now();
   if (d.fps) $('fpsCam').textContent = modo === 'desligada' ? '' : d.fps + ' fps';
   if (d.erro) mudarModo('desligada').then(() => aviso('A câmera foi desligada. Erro: ' + d.erro));
 };
@@ -60,21 +61,41 @@ async function listar(tipo, select, stream) {
   const l = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === tipo);
   select.replaceChildren(...l.map((d, i) => new Option(d.label || 'Aparelho ' + (i + 1), d.deviceId, false, d.deviceId === atual)));
 }
+// Aparelho com defeito ou sem espaço no USB pode nunca responder. Sem prazo, os botões da câmera ficariam presos.
+const comPrazo = p => Promise.race([p, new Promise((_, falha) => setTimeout(falha, 10000, new Error('o aparelho não respondeu. Desconecte, conecte em outra entrada USB e tente de novo.')))]).catch(e => { p.then(parar, () => {}); throw e; });
 async function abrirCamera(id) {
   parar(camReal); camReal = null;
   const leve = camAberta = camPequena(); motor.postMessage({ leve });
-  const pedir = id => navigator.mediaDevices.getUserMedia({ video: { deviceId: id ? { exact: id } : undefined, width: { ideal: leve ? 640 : 1280 }, height: { ideal: leve ? 360 : 720 }, frameRate: { ideal: 30, max: 30 } } });
-  if (!id) { // sem câmera escolhida, não pega a placa de captura no lugar dela
-    const l = await aparelhos(); if (l.length > 1) id = l.find(d => !ePlaca(d) && 'aparelho:' + d.deviceId !== $('fonte').value)?.deviceId;
+  const pedir = id => comPrazo(navigator.mediaDevices.getUserMedia({ video: { deviceId: id ? { exact: id } : undefined, width: { ideal: leve ? 640 : 1280 }, height: { ideal: leve ? 360 : 720 }, frameRate: { ideal: 30, max: 30 } } }));
+  const imagem = $('fonte').value, outra = async () => { // nunca pega o aparelho que já é a imagem
+    const l = (await aparelhos()).filter(d => 'aparelho:' + d.deviceId !== imagem), d = l.find(d => !ePlaca(d)) || l[0];
+    if (!d && eAparelho(imagem)) throw new Error('não achei a webcam. O único aparelho encontrado já está sendo usado como imagem.'); return d?.deviceId;
+  };
+  if (!id || 'aparelho:' + id === imagem) { // sem câmera escolhida, não pega a placa de captura no lugar dela
+    id = await outra();
   }
-  camReal = await pedir(id).catch(e => { if (id && e.name === 'OverconstrainedError') return pedir(); throw e; });
+  let aliviou = false;
+  for (;;) try { camReal = await pedir(id).catch(async e => { if (id && e.name === 'OverconstrainedError') return pedir(await outra()); throw e; }); break; } catch (e) { if (!aliviarPlaca()) { if (aliviou) abrirPlaca().catch(() => {}); throw e; } aliviou = true; }
+  ultimoQuadro = performance.now();
   const f = camReal.getVideoTracks()[0];
   f.addEventListener('ended', () => { mudarModo('desligada').then(() => aviso('A câmera foi desconectada.')); });
   const camera = new MediaStreamTrackProcessor({ track: f, maxBufferSize: 1 }).readable;
   motor.postMessage({ camera }, [camera]);
   await listar('videoinput', $('listaCam'), camReal);
-  localStorage.camera = $('listaCam').value;
+  localStorage.camera = $('listaCam').value; if (aliviou) abrirPlaca().catch(e => aviso(explicar(e)));
 }
+// Webcam que para de mandar imagem não avisa. Se ela congelar, religa; se for por causa da placa de captura, a placa pede menos do USB.
+let ultimoQuadro = 0, religadas = 0, religando = false;
+setInterval(() => {
+  const parada = performance.now() - ultimoQuadro; if (!camReal || modo === 'desligada' || religando || iniciando) return;
+  if (parada < 2500) { if (religadas && performance.now() - religando0 > 30000) religadas = 0; return; } if (parada < 5000 || religadas > 3) return;
+  religando = true; const n = ++religadas; religando0 = performance.now(); $('fpsCam').textContent = 'parada';
+  if (n > 3) { religando = false; const t = 'A webcam continua travando. ' + (placa ? 'Ligue a webcam e a placa de captura em entradas USB separadas, uma na frente e outra atrás do PC.' : 'Ligue ela em outra entrada USB, sem adaptador.'); aviso(t); toast('A webcam travou. Troque a entrada USB.', 'vermelho'); return; }
+  toast('A webcam travou. Religando...', 'amarelo');
+  trocando = trocando.then(async () => { if (modo === 'desligada') return; const leve = aliviarPlaca(); try { await abrirCamera(localStorage.camera); } finally { if (leve) await abrirPlaca(); } if (leve) aviso('A webcam travou porque a placa de captura ocupou o USB. Deixei a placa em ' + (nivelPlaca > 1 ? '720p' : '30 quadros por segundo') + ' e religuei a webcam.'); })
+    .catch(e => { if (!camReal) return mudarModoAgora('desligada').then(() => aviso('A webcam travou e não voltou. ' + explicar(e))); aviso(explicar(e)); }).finally(() => { religando = false; });
+}, 1000);
+let religando0 = 0; const mudarModoAgora = m => aplicarModo(m);
 // Um pedido por vez: apertar o atalho várias vezes não embola a câmera.
 const mudarModo = m => trocando = trocando.then(() => aplicarModo(m));
 async function aplicarModo(m) {
@@ -84,7 +105,7 @@ async function aplicarModo(m) {
     if (m === 'efeito') await carregarFundo();
     modo = m; motor.postMessage({ modo: m, cfg: ajustes() });
     if (m === 'desligada') { parar(camReal); camReal = null; $('fpsCam').textContent = ''; }
-    else if (!camReal) await abrirCamera(localStorage.camera);
+    else if (!camReal) { religadas = 0; await abrirCamera(localStorage.camera); }
   } catch (e) { modo = 'desligada'; motor.postMessage({ modo }); parar(camReal); camReal = null; aviso(explicar(e)); }
   if (juntador) juntador.postMessage({ mostrarCam: modo !== 'desligada' });
   mostrar();

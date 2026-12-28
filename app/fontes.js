@@ -21,7 +21,7 @@ async function atualizarLista() {
   telas.forEach((f, i) => itens.push({ id: f.id, texto: telas.length > 1 ? 'Tela inteira ' + (i + 1) : 'Tela inteira', tela: f.tela }));
   const soJogo = nomeJogo ? `Só o jogo: ${nomeJogo}` : 'Só o jogo (esconde o resto)';
   if (frente || nomeJogo) itens.push({ id: 'jogo', texto: soJogo });
-  for (const [i, d] of cams.entries()) itens.push({ id: 'aparelho:' + d.deviceId, texto: (ePlaca(d) ? 'Placa de captura: ' : 'Aparelho de vídeo: ') + (nomeAparelho(d) || i + 1) });
+  for (const [i, d] of cams.entries()) itens.push({ id: 'aparelho:' + d.deviceId, texto: (ePlaca(d) ? 'Placa de captura: ' : 'Câmera: ') + (nomeAparelho(d) || i + 1) });
   // O jogo aparece uma vez só, em "Só o jogo", e não some quando o Alt+Tab minimiza ele.
   for (const f of janelas) if (!f.jogo || f.id === escolhida || !frente) itens.push({ id: f.id, texto: 'Janela: ' + f.nome.slice(0, 60) + (f.minimizada ? ' (minimizada)' : ''), nome: f.nome, minimizada: f.minimizada });
   if (!escolhida) escolhida = telas[0]?.id || itens[0].id;
@@ -119,11 +119,25 @@ function conferirEspera() {
 }
 
 /* ---------- placa de captura ---------- */
-let abrindoPlaca = Promise.resolve();
+// A placa e a webcam dividem a conexão USB. Se não couber as duas, a placa pede menos: 30 quadros e, depois, 720p.
+let abrindoPlaca = Promise.resolve(), nivelPlaca = +localStorage.nivelPlaca || 0;
+const idCamera = () => camReal?.getVideoTracks()[0]?.getSettings().deviceId;
+function guardarNivel(n) { nivelPlaca = n; localStorage.nivelPlaca = n; }
+const proximoNivel = () => +$('fps').value > 30 ? nivelPlaca + 1 : 2; // em 30 quadros, só falta baixar para 720p
+function pedirPlaca(id) {
+  const a = nivelPlaca > 1 ? Math.min(720, +$('altura').value) : +$('altura').value;
+  return comPrazo(navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: id }, width: { ideal: Math.round(a * 16 / 9) }, height: { ideal: a }, frameRate: { ideal: nivelPlaca ? 30 : +$('fps').value } } }));
+}
+// Solta a placa e deixa ela mais leve, para a webcam abrir primeiro. Gravando, não mexe na imagem.
+function aliviarPlaca() { if (!placa || atual || gravador || nivelPlaca > 1) return false; guardarNivel(proximoNivel()); soltarPlaca(); return true; }
 const abrirPlaca = () => abrindoPlaca = abrindoPlaca.catch(() => {}).then(async () => {
   const id = $('fonte').value.slice(9); if (!eAparelho($('fonte').value) || (placa?.id === id && placa.faixa.readyState === 'live')) return;
   soltarPlaca();
-  const a = +$('altura').value, stream = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: id }, width: { ideal: Math.round(a * 16 / 9) }, height: { ideal: a }, frameRate: { ideal: 60 } } });
+  if (idCamera() === id) {
+    if (!ePlaca({ label: camReal.getVideoTracks()[0].label })) throw new Error('esse aparelho já é a sua webcam. Escolha a placa de captura na lista, ou troque a webcam em Ajustes, Câmera.');
+    await abrirCamera(''); // a placa estava sendo usada como webcam: procura a webcam de verdade
+  }
+  let stream; for (;;) try { stream = await pedirPlaca(id); break; } catch (e) { if (!camReal || nivelPlaca > 1 || e.name === 'OverconstrainedError') throw e; guardarNivel(proximoNivel()); }
   const eu = placa = { id, stream, faixa: stream.getVideoTracks()[0], som: null };
   eu.faixa.addEventListener('ended', () => { if (placa !== eu) return; fecharPlaca(); if (atual?.id === 'aparelho:' + id) sumiu(atual); listarFontes(); });
   $('placa').srcObject = stream; mostrarFonte(); await ligarSomPlaca();
@@ -150,7 +164,7 @@ async function ligarSomPlaca() {
 }
 $('somPlaca').onchange = () => { localStorage.somPlaca = $('somPlaca').value; ligarSomPlaca(); };
 $('ouvirPlaca').addEventListener('change', ligarSomPlaca); $('usaSom').addEventListener('change', () => { if (placa) ligarSomPlaca(); }); $('usaTela').addEventListener('change', mostrarFonte);
-$('altura').addEventListener('change', () => { if (placa && !gravador) { soltarPlaca(); abrirPlaca().catch(e => aviso(explicar(e))); } });
+for (const x of ['altura', 'fps']) $(x).addEventListener('change', () => { guardarNivel(0); if (placa && !gravador) { soltarPlaca(); abrirPlaca().catch(e => aviso(explicar(e))); } });
 
 /* ---------- captura no jeito compatível ---------- */
 // Devolve a imagem e o som da fonte escolhida.
